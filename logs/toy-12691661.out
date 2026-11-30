@@ -1,0 +1,3 @@
+== 2026-11-30 02:54:30 toy BC flow (configs/toy.json)
+{"demos": {"easy": 0.7539484621778886, "mid": 0.4292682926829268, "hard": 0.057432432432432436, "all": 0.5145}, "bc_policy": {"easy": 0.7433489827856025, "mid": 0.34615384615384615, "hard": 0.007067137809187279, "all": 0.504}}
+== 2026-11-30 03:06:52 train: arms [dsrl dsrl_oracle dual_floor dual_floor_oracle dual_klcap dual_klcap_oracle] x seeds [0 1 2], 8 in parallel

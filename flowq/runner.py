@@ -3,6 +3,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import resource
 import time
 from pathlib import Path
@@ -20,7 +21,12 @@ def write_json(path,obj):
 
 
 def seed(n):
-    np.random.seed(n); torch.manual_seed(n); torch.set_num_threads(1)
+    # Intra-op threads: 1 unless FLOWQ_TORCH_THREADS is set (the job scripts split a job's CPUs
+    # across its parallel runs). Thread count changes float summation order, not the algorithm.
+    threads = int(os.environ.get('FLOWQ_TORCH_THREADS', '1'))
+    if threads < 1:
+        raise ValueError('FLOWQ_TORCH_THREADS must be a positive integer')
+    np.random.seed(n); torch.manual_seed(n); torch.set_num_threads(threads)
 
 
 def validate_config(cfg):

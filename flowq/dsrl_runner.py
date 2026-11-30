@@ -37,7 +37,7 @@ def load_config(path):
 
 def validate_config(cfg):
     d = cfg['dsrl']
-    if cfg['task'] not in ('lift', 'can', 'square'):
+    if cfg['task'] not in ('lift', 'can', 'square', 'toy'):  # toy: flowq/toy.py test bed
         raise ValueError('Unsupported task')
     positive = ('hidden', 'batch_size', 'flow_steps', 'replay_capacity', 'eval_episodes',
                 'eval_interval', 'log_stride', 'utd')
@@ -81,6 +81,17 @@ def validate_config(cfg):
                 raise ValueError(f'{key} must be finite and positive')
         if not dual.get('tau_min', .01) <= dual['flow_tau'] <= dual.get('tau_max', 100.):
             raise ValueError('flow_tau must lie within [tau_min, tau_max]')
+        for key in ('kl_cap', 'kl_cap_start'):
+            if key in dual and (type(dual[key]) not in (int, float) or not math.isfinite(dual[key])
+                                or dual[key] < 0):
+                raise ValueError(f'{key} must be finite and nonnegative')
+        if 'kl_ramp_updates' in dual and (type(dual['kl_ramp_updates']) is not int
+                                          or dual['kl_ramp_updates'] < 0):
+            raise ValueError('kl_ramp_updates must be a nonnegative integer')
+        if ('kl_cap_start' in dual or 'kl_ramp_updates' in dual) and 'kl_cap' not in dual:
+            raise ValueError('kl_cap_start and kl_ramp_updates require kl_cap')
+        if 'kl_cap' in dual and 'displacement_target' in dual:
+            raise ValueError('kl_cap and displacement_target are alternative temperature rules; set one')
     for key in ('lr', 'grad_clip', 'kl_beta', 'prior_fraction', 'tau'):
         if not math.isfinite(d[key]):
             raise ValueError(f'Nonfinite DSRL setting: {key}')

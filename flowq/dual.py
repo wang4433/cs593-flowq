@@ -13,6 +13,14 @@ KL(p_theta || pi_BC) in max E[Q] - tau*KL, so it is adapted by dual ascent to ho
 mean action displacement |f_theta(s,z) - f_BC(s,z)| at the target: tau shrinks
 (stronger tilt) while the correction moves less than the target and grows back
 (tilt toward BC itself) when it moves more. Without the key tau stays fixed.
+
+Alternative per-state KL cap (``dual.kl_cap``, nats): on the M candidates of a state the
+weights' KL to uniform, log M - entropy(w), is the sample estimate of KL(target || pi_BC).
+Each state's tau is set (by bisection) to the sharpest tilt whose KL stays within the cap,
+so no state's target collapses onto the one candidate a still-noisy critic overrates. The
+cap ramps linearly from ``kl_cap_start`` to ``kl_cap`` over the first ``kl_ramp_updates``
+flow updates (a zero cap gives uniform weights: the target is BC itself). It replaces the
+displacement controller; a config sets one or the other.
 """
 import math
 
@@ -21,6 +29,35 @@ from torch import nn
 
 from .dsrl import DSRLLearner
 from .flow import DTYPE, Flow, finite, mlp, rk4
+
+
+def capped_weights(q, cap, tau_min, tau_max, iters=40):
+    """Within-row weights softmax(q/tau), each row's tau the smallest in [tau_min, tau_max]
+    whose KL(weights || uniform) = log M - entropy stays within ``cap`` nats.
+
+    Rows inside the cap even at tau_min use tau_min; rows above it even at tau_max use
+    tau_max. A cap <= 0 returns exactly uniform weights and tau None (the BC target).
+    Returns (weights, per-row tau).
+    """
+    m = q.shape[-1]
+    if cap <= 0:
+        return torch.full_like(q, 1/m), None
+
+    def kl(log_tau):
+        logw = torch.log_softmax(q/log_tau.exp()[:, None], -1)
+        return math.log(m)+(logw.exp()*logw).sum(-1)
+
+    lo = torch.full_like(q[:, 0], math.log(tau_min))
+    hi = torch.full_like(q[:, 0], math.log(tau_max))
+    within = kl(lo) <= cap
+    # The KL falls monotonically as tau grows, so bisect log tau per row; hi stays feasible.
+    for _ in range(iters):
+        mid = (lo+hi)/2
+        ok = kl(mid) <= cap
+        hi = torch.where(ok, mid, hi)
+        lo = torch.where(ok, lo, mid)
+    tau = torch.where(within, torch.full_like(lo, tau_min), hi.exp())
+    return torch.softmax(q/tau[:, None], -1), tau
 
 
 class ResidualFlow(Flow):
@@ -105,6 +142,15 @@ class DualLearner(DSRLLearner):
         self.displacement_ema = None
         self.flow_metrics = dict(flow_updates=0, flow_tau=self.flow_tau)
 
+    def current_kl_cap(self):
+        """Per-state KL cap (nats) for the next flow update, or None without ``kl_cap``."""
+        d = self.dual
+        if d.get('kl_cap') is None:
+            return None
+        start, n = d.get('kl_cap_start', d['kl_cap']), d.get('kl_ramp_updates', 0)
+        frac = 1. if n == 0 else min(self.flow_updates/n, 1.)
+        return start+frac*(d['kl_cap']-start)
+
     def adapt_tau(self, displacement):
         """Dual ascent on log tau toward the mean-displacement target (trust region of BC)."""
         d = self.dual
@@ -133,13 +179,18 @@ class DualLearner(DSRLLearner):
             # while letting the per-state best candidate lie further from typical BC.
             states = states[:d['flow_states']]
         steps = self.cfg.get('train_flow_steps', self.cfg['flow_steps'])
+        cap = self.current_kl_cap()
         with torch.no_grad():
             rep = states.repeat_interleave(m, 0)
             z = torch.randn(len(rep), self.flow.continuous_dim, dtype=states.dtype, device=states.device)
             y = self.flow.base_latent(rep, z, steps)
             q = self.action_value(self.action_critic, rep, torch.tanh(y)).reshape(-1, m)
             # Within-state weights: candidates compete only with each other, so no V(s) is needed.
-            w = torch.softmax(q/self.flow_tau, -1)
+            if cap is None:
+                w, state_tau = torch.softmax(q/self.flow_tau, -1), None
+            else:
+                w, state_tau = capped_weights(q, cap, d.get('tau_min', .01), d.get('tau_max', 100.))
+            weight_kl = (math.log(m)+(w*w.clamp_min(torch.finfo(w.dtype).tiny).log()).sum(-1)).mean().item()
         loss = self.flow.matching_loss(rep, y, w.reshape(-1))
         tilt_loss, anchor = loss.item(), None
         if d['demo_weight'] > 0:
@@ -154,10 +205,17 @@ class DualLearner(DSRLLearner):
             # Same noise through the corrected and the BC flow: how far actions moved.
             k = min(len(states), 64)
             moved = (self.flow.decode(states[:k], z[::m][:k], steps)-torch.tanh(y[::m][:k])).abs()
-        tau_used = self.flow_tau
-        self.adapt_tau(moved.mean().item())
+        if cap is None:
+            tau_used = self.flow_tau
+            self.adapt_tau(moved.mean().item())
+        else:
+            # Geometric mean of the per-state temperatures; None when the cap is zero (uniform).
+            tau_used = None if state_tau is None else state_tau.log().mean().exp().item()
+            if tau_used is not None:
+                self.flow_tau = tau_used
         self.flow_metrics = dict(flow_updates=self.flow_updates, flow_tilt_loss=tilt_loss,
-            flow_tau=tau_used, flow_displacement_ema=self.displacement_ema,
+            flow_tau=tau_used, flow_kl_cap=cap, flow_weight_kl=weight_kl,
+            flow_displacement_ema=self.displacement_ema,
             flow_demo_loss=None if anchor is None else anchor.item(),
             flow_weight_ess=(1/w.square().sum(-1)).mean().item(),
             flow_q_spread=q.std(-1).mean().item(),

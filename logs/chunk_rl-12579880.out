@@ -1,0 +1,84 @@
+== 2026-11-27 01:32:17 reused runs/chunk_rl_12541061/dsrl_s0 (trained and held-out evaluated in an earlier job)
+== 2026-11-27 01:32:18 reused runs/chunk_rl_12541061/dsrl_s1 (trained and held-out evaluated in an earlier job)
+== 2026-11-27 01:32:19 reused runs/chunk_rl_12541061/dsrl_s2 (trained and held-out evaluated in an earlier job)
+== 2026-11-27 01:32:19 unit tests
+Ran 35 tests in 89.823s
+
+OK (skipped=2)
+== 2026-11-27 01:35:34 train: dsrl seeds [3 4] (square_chunk_dsrl_40k.json), dual seeds [0 1 2 3 4] (square_chunk_dual_m32.json)
+== 2026-11-28 04:52:38 held-out paired evaluation (seeds 60000-60199) of runs without one
+== 2026-11-28 06:22:01 comparison
+Per-run evaluations (training seeds 30000+, 100 episodes; known chunked BC = 70/100):
+  dsrl_s0  online= 10003  bc=70/100 dsrl=71/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s0  online= 20003  bc=70/100 dsrl=74/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s0  online= 30000  bc=70/100 dsrl=75/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s0  online= 40003  bc=70/100 dsrl=76/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s1  online= 10000  bc=70/100 dsrl=67/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s1  online= 20000  bc=70/100 dsrl=69/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s1  online= 30002  bc=70/100 dsrl=73/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s1  online= 40002  bc=70/100 dsrl=76/100  flow_updates=0  mean_update_s=0.754
+  dsrl_s2  online= 10003  bc=70/100 dsrl=70/100  flow_updates=0  mean_update_s=0.752
+  dsrl_s2  online= 20000  bc=70/100 dsrl=67/100  flow_updates=0  mean_update_s=0.752
+  dsrl_s2  online= 30003  bc=70/100 dsrl=73/100  flow_updates=0  mean_update_s=0.752
+  dsrl_s2  online= 40000  bc=70/100 dsrl=70/100  flow_updates=0  mean_update_s=0.752
+  dsrl_s3  online= 10003  bc=70/100 dsrl=63/100  flow_updates=0  mean_update_s=0.778
+  dsrl_s3  online= 20000  bc=70/100 dsrl=71/100  flow_updates=0  mean_update_s=0.778
+  dsrl_s3  online= 30000  bc=70/100 dsrl=72/100  flow_updates=0  mean_update_s=0.778
+  dsrl_s3  online= 40000  bc=70/100 dsrl=69/100  flow_updates=0  mean_update_s=0.778
+  dsrl_s4  online= 10001  bc=70/100 dsrl=64/100  flow_updates=0  mean_update_s=0.774
+  dsrl_s4  online= 20000  bc=70/100 dsrl=72/100  flow_updates=0  mean_update_s=0.774
+  dsrl_s4  online= 30001  bc=70/100 dsrl=72/100  flow_updates=0  mean_update_s=0.774
+  dsrl_s4  online= 40000  bc=70/100 dsrl=75/100  flow_updates=0  mean_update_s=0.774
+  dual_s0  online= 10000  bc=70/100 reshaped=59/100 dsrl=51/100  flow_updates=10427  mean_update_s=1.570
+  dual_s0  online= 20000  bc=70/100 reshaped=67/100 dsrl=67/100  flow_updates=10427  mean_update_s=1.570
+  dual_s0  online= 30002  bc=70/100 reshaped=67/100 dsrl=70/100  flow_updates=10427  mean_update_s=1.570
+  dual_s0  online= 40003  bc=70/100 reshaped=63/100 dsrl=68/100  flow_updates=10427  mean_update_s=1.570
+  dual_s1  online= 10000  bc=70/100 reshaped=60/100 dsrl=60/100  flow_updates=10436  mean_update_s=1.575
+  dual_s1  online= 20001  bc=70/100 reshaped=72/100 dsrl=69/100  flow_updates=10436  mean_update_s=1.575
+  dual_s1  online= 30003  bc=70/100 reshaped=74/100 dsrl=75/100  flow_updates=10436  mean_update_s=1.575
+  dual_s1  online= 40003  bc=70/100 reshaped=75/100 dsrl=74/100  flow_updates=10436  mean_update_s=1.575
+  dual_s2  online= 10003  bc=70/100 reshaped=61/100 dsrl=64/100  flow_updates=10426  mean_update_s=1.536
+  dual_s2  online= 20001  bc=70/100 reshaped=61/100 dsrl=61/100  flow_updates=10426  mean_update_s=1.536
+  dual_s2  online= 30003  bc=70/100 reshaped=66/100 dsrl=70/100  flow_updates=10426  mean_update_s=1.536
+  dual_s2  online= 40003  bc=70/100 reshaped=72/100 dsrl=75/100  flow_updates=10426  mean_update_s=1.536
+  dual_s3  online= 10000  bc=70/100 reshaped=66/100 dsrl=57/100  flow_updates=10436  mean_update_s=1.547
+  dual_s3  online= 20001  bc=70/100 reshaped=74/100 dsrl=70/100  flow_updates=10436  mean_update_s=1.547
+  dual_s3  online= 30003  bc=70/100 reshaped=72/100 dsrl=74/100  flow_updates=10436  mean_update_s=1.547
+  dual_s3  online= 40002  bc=70/100 reshaped=65/100 dsrl=71/100  flow_updates=10436  mean_update_s=1.547
+  dual_s4  online= 10000  bc=70/100 reshaped=66/100 dsrl=64/100  flow_updates=10434  mean_update_s=1.551
+  dual_s4  online= 20003  bc=70/100 reshaped=63/100 dsrl=63/100  flow_updates=10434  mean_update_s=1.551
+  dual_s4  online= 30003  bc=70/100 reshaped=67/100 dsrl=71/100  flow_updates=10434  mean_update_s=1.551
+  dual_s4  online= 40003  bc=70/100 reshaped=66/100 dsrl=77/100  flow_updates=10434  mean_update_s=1.551
+
+Held-out (seeds 60000-60199, 200 episodes; known chunked BC = 150/200), pooled over seeds:
+  dsrl_s0  bc=150/200 dsrl=154/200  steered vs bc: gained 21, lost 17
+  dsrl_s1  bc=150/200 dsrl=157/200  steered vs bc: gained 26, lost 19
+  dsrl_s2  bc=150/200 dsrl=161/200  steered vs bc: gained 28, lost 17
+  dsrl_s3  bc=150/200 dsrl=159/200  steered vs bc: gained 26, lost 17
+  dsrl_s4  bc=150/200 dsrl=164/200  steered vs bc: gained 31, lost 17
+  dual_s0  bc=150/200 reshaped=152/200 dsrl=147/200  steered vs bc: gained 29, lost 32
+  dual_s1  bc=150/200 reshaped=146/200 dsrl=145/200  steered vs bc: gained 26, lost 31
+  dual_s2  bc=150/200 reshaped=150/200 dsrl=155/200  steered vs bc: gained 31, lost 26
+  dual_s3  bc=150/200 reshaped=142/200 dsrl=150/200  steered vs bc: gained 22, lost 22
+  dual_s4  bc=150/200 reshaped=148/200 dsrl=159/200  steered vs bc: gained 28, lost 19
+  pooled dsrl  bc        750/1000 = 0.750
+  pooled dsrl  dsrl      795/1000 = 0.795
+  pooled dual  bc        750/1000 = 0.750
+  pooled dual  dsrl      756/1000 = 0.756
+  pooled dual  reshaped  738/1000 = 0.738
+
+Dual vs DSRL, steered arms on the same held-out starts (paired within each training seed):
+  dual_s0: dual-only successes 22, dsrl-only successes 29
+  dual_s1: dual-only successes 21, dsrl-only successes 33
+  dual_s2: dual-only successes 19, dsrl-only successes 25
+  dual_s3: dual-only successes 19, dsrl-only successes 28
+  dual_s4: dual-only successes 16, dsrl-only successes 21
+  all seeds: dual-only 97, dsrl-only 136
+
+Final flow correction (last logged update of each dual run):
+  dual_s0: flow_tau=0.01 flow_displacement_mean=0.02575 flow_displacement_ema=0.02708 flow_displacement_max=0.364 flow_weight_ess=1.058
+  dual_s1: flow_tau=0.01 flow_displacement_mean=0.02727 flow_displacement_ema=0.0254 flow_displacement_max=0.4846 flow_weight_ess=1.018
+  dual_s2: flow_tau=0.01 flow_displacement_mean=0.0263 flow_displacement_ema=0.02758 flow_displacement_max=0.3089 flow_weight_ess=1.066
+  dual_s3: flow_tau=0.01 flow_displacement_mean=0.02798 flow_displacement_ema=0.02792 flow_displacement_max=0.4025 flow_weight_ess=1.013
+  dual_s4: flow_tau=0.01 flow_displacement_mean=0.02781 flow_displacement_ema=0.02661 flow_displacement_max=0.3443 flow_weight_ess=1.009
+== 2026-11-28 06:22:04 done: runs/chunk_rl_12579880

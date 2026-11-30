@@ -1,0 +1,5 @@
+== 2026-11-30 01:25:42 videos (EGL rendering on the GPU)
+seed60190_dsrl: FAILED in 500 steps (matches the held-out evaluation)
+seed60009_dual: FAILED in 500 steps (matches the held-out evaluation)
+seed60188_bc: FAILED in 500 steps (matches the held-out evaluation)
+== 2026-11-30 01:29:14 done (videos only): runs/diagnose_12680082/videos

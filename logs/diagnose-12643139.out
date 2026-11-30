@@ -1,0 +1,66 @@
+== 2026-11-28 13:17:01 videos of held-out seed 60034 (EGL rendering on the GPU)
+seed60034_dsrl: SUCCESS in 172 steps (matches the held-out evaluation)
+seed60034_bc: FAILED in 500 steps (matches the held-out evaluation)
+seed60034_dual: FAILED in 500 steps (matches the held-out evaluation)
+== 2026-11-28 13:20:01 per-step replays: BC + DSRL/dual seeds 0-4, gripper sampled and most-likely
+dsrl_s4_sample: 164/200 successes
+dsrl_s2_sample: 161/200 successes
+dsrl_s3_sample: 159/200 successes
+dsrl_s1_sample: 157/200 successes
+dsrl_s0_sample: 154/200 successes
+bc_sample: 150/200 successes
+dual_s0_sample: 147/200 successes
+dual_s1_sample: 145/200 successes
+dual_s4_sample: 159/200 successes
+dsrl_s0_argmax: 151/200 successes
+bc_argmax: 148/200 successes
+dsrl_s1_argmax: 154/200 successes
+dsrl_s2_argmax: 160/200 successes
+dual_s2_sample: 155/200 successes
+dual_s3_sample: 150/200 successes
+dsrl_s3_argmax: 156/200 successes
+dsrl_s4_argmax: 168/200 successes
+dual_s4_argmax: 159/200 successes
+dual_s2_argmax: 156/200 successes
+dual_s3_argmax: 153/200 successes
+dual_s0_argmax: 147/200 successes
+dual_s1_argmax: 145/200 successes
+== 2026-11-28 14:42:49 summary
+Thresholds: grasp run >= 3 steps, lifted >= 0.02 m above start, near peg < 0.05 m (xy)
+
+Reproduction check (sampled gripper vs earlier heldout.json, episode by episode):
+  bc_sample            exact
+  dsrl_s0_sample       exact
+  dsrl_s1_sample       exact
+  dsrl_s2_sample       exact
+  dsrl_s3_sample       exact
+  dsrl_s4_sample       exact
+  dual_s0_sample       exact
+  dual_s1_sample       exact
+  dual_s2_sample       exact
+  dual_s3_sample       exact
+  dual_s4_sample       exact
+
+Failures by category (pooled over seeds; held-out starts 60000+):
+  policy gripper   success        never_grasped  grasped_no_progress dropped_opened_offmo dropped_opened_by_po      dropped_slipped reached_peg_not_inse  on_peg_not_released
+  bc     argmax   148/200                    11                   25                    0                    3                    4                    9                    0
+  bc     sample   150/200                    11                   23                    0                    2                    2                   12                    0
+  dsrl   argmax   789/1000                   39                   81                    0                   11                   11                   69                    0
+  dsrl   sample   795/1000                   39                   80                    0                   12                    9                   65                    0
+  dual   argmax   760/1000                   55                   59                    0                   15                   17                   94                    0
+  dual   sample   756/1000                   59                   65                    0                   14                   17                   89                    0
+
+  episodes with an off-mode gripper OPEN while carrying the nut away from the peg, and
+  successful episodes that recovered from a drop:
+  bc     argmax  off-mode opens in 0/200 episodes; recovered drops in 1/148 successes
+  bc     sample  off-mode opens in 2/200 episodes; recovered drops in 1/150 successes
+  dsrl   argmax  off-mode opens in 0/1000 episodes; recovered drops in 2/789 successes
+  dsrl   sample  off-mode opens in 2/1000 episodes; recovered drops in 3/795 successes
+  dual   argmax  off-mode opens in 0/1000 episodes; recovered drops in 10/760 successes
+  dual   sample  off-mode opens in 11/1000 episodes; recovered drops in 8/756 successes
+
+Most-likely vs sampled gripper, same starts and noise streams (paired):
+  bc     most-likely 148/200 vs sampled 150  (gained 4, lost 6, p=0.754; return -0.24)
+  dsrl   most-likely 789/1000 vs sampled 795  (gained 18, lost 24, p=0.441; return +0.06)
+  dual   most-likely 760/1000 vs sampled 756  (gained 25, lost 21, p=0.659; return +0.04)
+== 2026-11-28 14:44:16 done: runs/diagnose_12643139

@@ -8,8 +8,11 @@ import unittest
 import torch
 from torch import nn
 
-from flowq.dsrl_runner import evaluate_pair, load_checkpoint, train
-from flowq.dual import DualLearner, ResidualFlow
+import copy
+import math
+
+from flowq.dsrl_runner import evaluate_pair, load_checkpoint, train, validate_config
+from flowq.dual import DualLearner, ResidualFlow, capped_weights
 from flowq.flow import DTYPE, Flow, fingerprint, freeze
 from test_dsrl import TinyTask, TwoModeFlow, settings
 
@@ -108,6 +111,68 @@ class DualTests(unittest.TestCase):
         fixed.adapt_tau(0.)
         self.assertEqual(fixed.flow_tau, .3)
         self.assertEqual(fixed.update_flow(torch.zeros(4, 4, dtype=DTYPE))['flow_tau'], .3)
+
+    def test_kl_cap_bounds_each_state_tilt(self):
+        gen = torch.Generator().manual_seed(3)
+        q = torch.randn(64, 32, dtype=DTYPE, generator=gen)*torch.logspace(-2, 1, 64, dtype=DTYPE)[:, None]
+        q[0] = 1.                                         # constant row: uniform at any temperature
+        for cap in (.05, .5, 1., 2.):
+            w, tau = capped_weights(q, cap, .01, 100.)
+            kl = math.log(32)+(w*w.clamp_min(1e-300).log()).sum(-1)
+            self.assertTrue(torch.allclose(w.sum(-1), torch.ones(64, dtype=DTYPE)))
+            self.assertLessEqual(kl.max().item(), cap+1e-9)
+            binding = tau > .01*(1+1e-9)                  # rows where the cap, not tau_min, decides
+            self.assertTrue(binding.any())
+            self.assertTrue(torch.allclose(kl[binding], torch.full_like(kl[binding], cap), atol=1e-6))
+            self.assertEqual(tau[0].item(), .01)
+        loose, tau = capped_weights(q, 10., .01, 100.)    # above log 32: the cap never binds
+        self.assertTrue(torch.equal(tau, torch.full_like(tau, .01)))
+        self.assertTrue(torch.allclose(loose, torch.softmax(q/.01, -1)))
+        uniform, tau = capped_weights(q, 0., .01, 100.)   # zero cap: the target is BC itself
+        self.assertIsNone(tau)
+        self.assertTrue(torch.equal(uniform, torch.full_like(q, 1/32)))
+
+    def test_kl_cap_ramps_from_bc_and_replaces_tau_controller(self):
+        base = freeze(TwoModeFlow())
+        cfg = dual_settings(kl_cap=1., kl_cap_start=0., kl_ramp_updates=4)
+        learner = DualLearner(base, cfg)
+        learner.action_critic = SignCritic()
+        states = torch.ones(8, 2, dtype=DTYPE)
+        states[:4, 0] = -1
+        caps, metrics = [], []
+        for _ in range(6):
+            caps.append(learner.current_kl_cap())
+            metrics.append(learner.update_flow(states))
+        self.assertEqual(caps, [0., .25, .5, .75, 1., 1.])
+        self.assertEqual(metrics[0]['flow_weight_ess'], 16)   # zero cap: uniform weights
+        self.assertIsNone(metrics[0]['flow_tau'])
+        for cap, m in zip(caps, metrics):
+            self.assertEqual(m['flow_kl_cap'], cap)
+            self.assertLessEqual(m['flow_weight_kl'], cap+1e-9)
+        self.assertGreater(metrics[-1]['flow_weight_kl'], .5)  # the cap binds once loose enough
+        self.assertIsNone(learner.displacement_ema)            # displacement controller unused
+        restored = DualLearner(base, cfg)
+        restored.load_state_dict(learner.state_dict())
+        self.assertEqual(restored.current_kl_cap(), 1.)
+        self.assertIsNone(DualLearner(base, dual_settings()).current_kl_cap())
+
+    def test_kl_cap_config_validation(self):
+        d = dict(dual_settings(kl_cap=1., kl_cap_start=0., kl_ramp_updates=10), seed=0, eval_seed=0,
+                 batch_size=8, replay_capacity=10, warmup_episodes=1, critic_warmup_updates=1,
+                 pretrain_updates=0, online_steps=0, utd=1, eval_episodes=1, eval_interval=1, log_stride=1)
+        d.pop('gamma')
+        cfg = dict(task='lift', gamma=.99, horizon=3, reward_scale=5., reward_bias=-1., dsrl=d)
+        validate_config(cfg)
+        for key, value in (('kl_cap', -.1), ('kl_cap', float('nan')), ('kl_cap_start', -1.),
+                           ('kl_ramp_updates', 2.5), ('kl_ramp_updates', -1), ('displacement_target', .05)):
+            bad = copy.deepcopy(cfg)
+            bad['dsrl']['dual'][key] = value
+            with self.assertRaises(ValueError):
+                validate_config(bad)
+        orphan = copy.deepcopy(cfg)
+        del orphan['dsrl']['dual']['kl_cap']
+        with self.assertRaises(ValueError):
+            validate_config(orphan)
 
     def test_flow_update_uses_a_subset_of_states(self):
         learner = DualLearner(self.flow, dual_settings(flow_samples=4, flow_states=2))
