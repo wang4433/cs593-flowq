@@ -1,0 +1,33 @@
+GPU: NVIDIA A30 | torch 2.5.1+cu124
+== 2026-11-30 06:02:09 unit tests
+{"stage": "online", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0, "training_env_steps": 6}
+ok
+test_configurable_depth_keeps_legacy_parameter_names (test_flow_interfaces.FlowInterfaces) ... ok
+test_invalid_inputs_and_extreme_latents_fail_explicitly (test_flow_interfaces.FlowInterfaces) ... ok
+test_roundtrip_and_frozen_inference (test_flow_interfaces.FlowInterfaces) ... ok
+test_sample_preserves_legacy_rng_and_actions (test_flow_interfaces.FlowInterfaces) ... ok
+test_bc_gradient_and_offpolicy_updates (test_numerics.Numerics) ... ok
+test_bounded_flow_avoids_ood_action_saturation (test_numerics.Numerics) ... ok
+test_gaussian_density_convergence_entropy_and_trace (test_numerics.Numerics) ... ok
+test_hybrid_probability_and_invalid_commands (test_numerics.Numerics) ... ok
+
+======================================================================
+ERROR: test_kl_cap_ramps_from_bc_and_replaces_tau_controller (test_dual.DualTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/tests/test_dual.py", line 155, in test_kl_cap_ramps_from_bc_and_replaces_tau_controller
+    restored.load_state_dict(learner.state_dict())
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/flowq/dual.py", line 233, in load_state_dict
+    super().load_state_dict(state)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/flowq/dsrl.py", line 264, in load_state_dict
+    getattr(self, name).load_state_dict(state[name])
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-gpu/lib/python3.10/site-packages/torch/nn/modules/module.py", line 2584, in load_state_dict
+    raise RuntimeError(
+RuntimeError: Error(s) in loading state_dict for Critic:
+	Missing key(s) in state_dict: "qs.0.0.weight", "qs.0.0.bias", "qs.0.2.weight", "qs.0.2.bias", "qs.0.4.weight", "qs.0.4.bias", "qs.1.0.weight", "qs.1.0.bias", "qs.1.2.weight", "qs.1.2.bias", "qs.1.4.weight", "qs.1.4.bias". 
+
+----------------------------------------------------------------------
+Ran 38 tests in 87.868s
+
+FAILED (errors=1)
+TESTS FAILED

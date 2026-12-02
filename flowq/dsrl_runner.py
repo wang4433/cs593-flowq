@@ -31,6 +31,10 @@ def load_config(path):
     base = (path.parent/settings['bc_config']).resolve()
     cfg = json.loads(base.read_text())
     cfg['dsrl'] = settings['dsrl']
+    # Optional RL objective; without these keys the BC config's discount and reward are used.
+    for key in ('gamma', 'reward_scale', 'reward_bias'):
+        if key in settings:
+            cfg[key] = settings[key]
     validate_config(cfg)
     return cfg
 

@@ -152,6 +152,7 @@ class DualTests(unittest.TestCase):
         self.assertGreater(metrics[-1]['flow_weight_kl'], .5)  # the cap binds once loose enough
         self.assertIsNone(learner.displacement_ema)            # displacement controller unused
         restored = DualLearner(base, cfg)
+        restored.action_critic = SignCritic()                  # same weightless stub as the saved learner
         restored.load_state_dict(learner.state_dict())
         self.assertEqual(restored.current_kl_cap(), 1.)
         self.assertIsNone(DualLearner(base, dual_settings()).current_kl_cap())
