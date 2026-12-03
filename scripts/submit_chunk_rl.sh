@@ -74,10 +74,17 @@ for seed in $REUSE_DSRL_SEEDS; do
   done
   $PY - "$src" "configs/${TASK}_chunk_dsrl_$DSRL_TAG.json" <<'EOF' || exit 1
 import hashlib, json, os, sys
+from flowq.dsrl_runner import load_config
 src, path = sys.argv[1:]
-strip = lambda d: {k: v for k, v in d.items() if k != 'seed'}
-if strip(json.load(open(f'{src}/config.json'))['dsrl']) != strip(json.load(open(path))['dsrl']):
-    sys.exit(f'reuse: {src} was trained with a different DSRL config than {path}')
+previous = json.load(open(f'{src}/config.json'))
+requested = load_config(path)
+# Missing estimator in historical runs means Monte Carlo; new runs default to auto.
+previous['dsrl'].setdefault('gripper_expectation', 'monte_carlo')
+requested['dsrl'].setdefault('gripper_expectation', 'auto')
+for config in (previous, requested):
+    config['dsrl'].pop('seed', None)
+if previous != requested:
+    sys.exit(f'reuse: {src} has a different config (including reward/estimator) than {path}')
 if json.load(open(f'{src}/device.json'))['device'].split(':')[0] != os.environ['DEVICE']:
     sys.exit(f'reuse: {src} was trained on another device type than DEVICE={os.environ["DEVICE"]}')
 if json.load(open(f'{src}/summary.json'))['flow_sha256'] != hashlib.sha256(open(os.environ['FLOW'], 'rb').read()).hexdigest():

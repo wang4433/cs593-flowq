@@ -1,0 +1,189 @@
+[robosuite WARNING] No private macro file found! (macros.py:53)
+[robosuite WARNING] It is recommended to use a private macro file (macros.py:54)
+[robosuite WARNING] To setup, run: python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/scripts/setup_macros.py (macros.py:55)
+/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/contextlib.py:103: FutureWarning: `torch.backends.cuda.sdp_kernel()` is deprecated. In the future, this context manager will be removed. Please see `torch.nn.attention.sdpa_kernel()` for the new context manager, with updated signature.
+  self.gen = func(*args, **kwds)
+Created environment with name PickPlaceCan
+Action size is 7
+part1 seed 0: 976 decisions
+Created environment with name PickPlaceCan
+Action size is 7
+part1 seed 1: 979 decisions
+Created environment with name PickPlaceCan
+Action size is 7
+part1 seed 2: 984 decisions
+Created environment with name PickPlaceCan
+Action size is 7
+part2 bc: lifted, not placed (timeout) 4, lifted, then dropped 2, never lifted 7, success 37
+part2 dsrl: lifted, not placed (timeout) 4, lifted, then dropped 1, never lifted 8, success 37
+part2 aware_corr_only: lifted, not placed (timeout) 5, lifted, then dropped 2, never lifted 7, success 36
+part2 aware_full: lifted, not placed (timeout) 4, lifted, then dropped 1, never lifted 8, success 37
+
+PART 1: mean |change| per action dimension (normalized units, actions in [-1, 1]), averaged over decisions
+                                   dx       dy       dz    rot_x    rot_y    rot_z  gripper
+BC spread over noise           0.0288   0.0283   0.0323   0.0058   0.0054   0.0071   0.0228
+DSRL vs BC                     0.0001   0.0001   0.0001   0.0000   0.0000   0.0000   0.0002
+aware steering vs BC           0.0001   0.0001   0.0001   0.0000   0.0000   0.0000   0.0001
+aware correction vs BC         0.0195   0.0177   0.0236   0.0044   0.0037   0.0043   0.0128
+aware full vs BC               0.0195   0.0177   0.0236   0.0044   0.0037   0.0043   0.0129
+z_shift_dsrl: mean |steered noise - prior noise| per dim = 0.0025 (prior noise itself has mean |z| = 0.80)
+z_shift_aware: mean |steered noise - prior noise| per dim = 0.0022 (prior noise itself has mean |z| = 0.80)
+critic-predicted gain q_dsrl_gain: mean +0.0015, median +0.0001, positive in 75% of decisions
+critic-predicted gain q_aware_steer_gain: mean +0.0006, median +0.0000, positive in 62% of decisions
+critic-predicted gain q_aware_corr_gain: mean +0.0400, median +0.0104, positive in 68% of decisions
+critic-predicted gain q_aware_gain: mean +0.0404, median +0.0105, positive in 68% of decisions
+
+By phase (can height above start, from the simulator): mean over action dims of |change|
+  can on table (lift < 2 cm)   decisions  2215  spread=0.0183  d_dsrl=0.0001  d_aware_corr=0.0125  d_aware_full=0.0126
+  can lifted (>= 2 cm)         decisions   724  spread=0.0196  d_dsrl=0.0000  d_aware_corr=0.0115  d_aware_full=0.0115
+
+PART 2: episode outcomes (seed-0 checkpoints)
+  bc               {'success': 37, 'never lifted': 7, 'lifted, not placed (timeout)': 4, 'lifted, then dropped': 2}  steps/success 164  first lift at step 117
+  dsrl             {'success': 37, 'never lifted': 8, 'lifted, not placed (timeout)': 4, 'lifted, then dropped': 1}  steps/success 159  first lift at step 111
+  aware_corr_only  {'success': 36, 'never lifted': 7, 'lifted, not placed (timeout)': 5, 'lifted, then dropped': 2}  steps/success 155  first lift at step 110
+  aware_full       {'success': 37, 'never lifted': 8, 'lifted, not placed (timeout)': 4, 'lifted, then dropped': 1}  steps/success 160  first lift at step 108
+  dsrl vs bc: gained 2 (bc was: ['lifted, then dropped', 'never lifted']), lost 2 (now: ['never lifted', 'lifted, then dropped'])
+  aware_corr_only vs bc: gained 4 (bc was: ['never lifted', 'never lifted', 'lifted, then dropped', 'never lifted']), lost 5 (now: ['never lifted', 'lifted, then dropped', 'lifted, not placed (timeout)', 'lifted, not placed (timeout)', 'lifted, not placed (timeout)'])
+  aware_full vs bc: gained 3 (bc was: ['never lifted', 'lifted, not placed (timeout)', 'never lifted']), lost 3 (now: ['never lifted', 'lifted, not placed (timeout)', 'lifted, not placed (timeout)'])
+Exception ignored in: <function MjRenderContext.__del__ at 0x148abf1af0a0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 199, in __del__
+    self.gl_ctx.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/platform/baseplatform.py", line 487, in __call__
+    return self(*args, **named)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148aa555fdc0>,
+	),
+	result = 0
+)
+Exception ignored in: <function EGLGLContext.__del__ at 0x148abf1aeef0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 155, in __del__
+    self.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148aa555fdc0>,
+	),
+	result = 0
+)
+Exception ignored in: <function MjRenderContext.__del__ at 0x148abf1af0a0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 199, in __del__
+    self.gl_ctx.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148b0129bcc0>,
+	),
+	result = 0
+)
+Exception ignored in: <function EGLGLContext.__del__ at 0x148abf1aeef0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 155, in __del__
+    self.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148b0129bcc0>,
+	),
+	result = 0
+)
+Exception ignored in: <function MjRenderContext.__del__ at 0x148abf1af0a0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 199, in __del__
+    self.gl_ctx.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148b01250440>,
+	),
+	result = 0
+)
+Exception ignored in: <function EGLGLContext.__del__ at 0x148abf1aeef0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 155, in __del__
+    self.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 150, in free
+    EGL.eglDestroyContext(EGL_DISPLAY, self._context)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglDestroyContext,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148b01250440>,
+	),
+	result = 0
+)
+Exception ignored in: <function MjRenderContext.__del__ at 0x148abf1af0a0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 199, in __del__
+    self.gl_ctx.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 149, in free
+    EGL.eglMakeCurrent(EGL_DISPLAY, EGL.EGL_NO_SURFACE, EGL.EGL_NO_SURFACE, EGL.EGL_NO_CONTEXT)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglMakeCurrent,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLSurface_pointer object at 0x148ac04f8fc0>,
+		<OpenGL._opaque.EGLSurface_pointer object at 0x148ac04f8fc0>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148ac04fa140>,
+	),
+	result = 0
+)
+Exception ignored in: <function EGLGLContext.__del__ at 0x148abf1aeef0>
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 155, in __del__
+    self.free()
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 149, in free
+    EGL.eglMakeCurrent(EGL_DISPLAY, EGL.EGL_NO_SURFACE, EGL.EGL_NO_SURFACE, EGL.EGL_NO_CONTEXT)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+    raise self._errorClass(
+OpenGL.raw.EGL._errors.EGLError: EGLError(
+	err = EGL_NOT_INITIALIZED,
+	baseOperation = eglMakeCurrent,
+	cArguments = (
+		<OpenGL._opaque.EGLDisplay_pointer object at 0x148aa555fa40>,
+		<OpenGL._opaque.EGLSurface_pointer object at 0x148ac04f8fc0>,
+		<OpenGL._opaque.EGLSurface_pointer object at 0x148ac04f8fc0>,
+		<OpenGL._opaque.EGLContext_pointer object at 0x148ac04fa140>,
+	),
+	result = 0
+)

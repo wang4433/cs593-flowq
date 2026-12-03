@@ -5,8 +5,9 @@ best setting in docs/CHUNK_BC.md). The noise policy outputs 6H latent dimensions
 action critic scores the whole (H, 7) chunk, and the TD target sums the discounted rewards
 of the n executed steps:  y = sum_{k<n} gamma^k r_k + gamma^n (1 - done) Q(x', A').
 Everything else is the single-step learner (flowq/dsrl.py, flowq/dual.py) with these
-chunk-level pieces swapped in. The gripper expectation is a Monte Carlo average over
-``gripper_samples`` sequences from the frozen per-step gripper head.
+chunk-level pieces swapped in. Gripper values are marginalized exactly for H <= 4
+(3 or 81 sequences for the Lift/Can and Square experiments). Longer chunks use
+``gripper_samples`` Monte Carlo sequences by default.
 
 With a fresh noise policy (= N(0, I)) and zero correction, every evaluation arm reproduces
 flowq.chunk.evaluate exactly (same seeds, same noise and gripper draws, same machine type),
@@ -20,6 +21,7 @@ so existing BC evaluations of the same checkpoint are the paired baseline.
 import argparse
 import copy
 import hashlib
+import itertools
 import json
 import math
 import time
@@ -43,6 +45,8 @@ from .runner import seed, write_json
 def validate_config(cfg):
     validate_dsrl(cfg)
     d = cfg['dsrl']
+    if d.get('gripper_expectation', 'auto') not in ('auto', 'exact', 'monte_carlo'):
+        raise ValueError('gripper_expectation must be auto, exact, or monte_carlo')
     if type(d.get('gripper_samples', 8)) is not int or d.get('gripper_samples', 8) < 1:
         raise ValueError('gripper_samples must be a positive integer')
     if type(d.get('bc_ema', False)) is not bool:
@@ -119,6 +123,12 @@ class ChunkDSRLLearner(DSRLLearner):
         if flow.training or any(p.requires_grad for p in frozen):
             raise ValueError('Chunk DSRL requires a frozen, evaluation-mode chunked flow')
         self.flow, self.cfg, self.device, self.chunk = flow, cfg, flow.mean.device, flow.chunk
+        mode = cfg.get('gripper_expectation', 'auto')
+        if mode not in ('auto', 'exact', 'monte_carlo'):
+            raise ValueError('Invalid gripper_expectation')
+        if mode == 'exact' and self.chunk > 4:
+            raise ValueError('Exact gripper expectation supports at most 4 steps')
+        self.exact_gripper = mode == 'exact' or (mode == 'auto' and self.chunk <= 4)
         n = flow.obs_dim+1
         net = dict(layers=cfg.get('layers', 2), layer_norm=cfg.get('layer_norm', False))
         self.actor = LatentActor(n, 6*self.chunk, cfg['hidden'], mean_bound=cfg.get('actor_mean_bound', 2.),
@@ -138,7 +148,30 @@ class ChunkDSRLLearner(DSRLLearner):
 
     @torch.no_grad()
     def action_value(self, critic, states, arm):
-        """Monte Carlo E_gripper[min_i Q_i(x, chunk)] over the frozen per-step gripper head."""
+        """E_gripper[min_i Q_i(x, chunk)] under the frozen, factorized gripper head.
+
+        Exact enumeration removes candidate-ranking noise for short chunks. Bound
+        critic batch sizes so 32 candidates per replay state do not multiply peak
+        activation memory by all 81 Square gripper sequences.
+        """
+        if self.exact_gripper:
+            sequences = torch.tensor(list(itertools.product(range(3), repeat=self.chunk)),
+                                     dtype=torch.long, device=states.device)
+            values = []
+            for s, a in zip(states.split(256), arm.split(256)):
+                probs = torch.softmax(self.flow.gripper_logits(s), -1)
+                x = state_features(self.flow, s)
+                value = torch.zeros(len(s), dtype=a.dtype, device=a.device)
+                for seq in sequences.split(8):
+                    k = len(seq)
+                    weights = probs[:, torch.arange(self.chunk, device=s.device)[None, :], seq].prod(-1)
+                    grip = (seq-1).to(a.dtype)[None].expand(len(s), -1, -1)
+                    chunks = torch.cat([a.reshape(len(s), 1, self.chunk, 6).expand(-1, k, -1, -1),
+                                        grip[..., None]], -1)
+                    q = critic(x.repeat_interleave(k, 0), chunks.reshape(len(s)*k, 7*self.chunk))
+                    value += (weights*q.min(0).values.reshape(len(s), k)).sum(-1)
+                values.append(value)
+            return torch.cat(values)
         b, h, k = len(states), self.chunk, self.cfg.get('gripper_samples', 8)
         probs = torch.softmax(self.flow.gripper_logits(states), -1).reshape(b*h, 3)
         grip = (torch.multinomial(probs, k, replacement=True)-1).to(arm.dtype).reshape(b, h, k).transpose(1, 2)
@@ -303,6 +336,9 @@ def load_checkpoint(path, flow_path, device='cpu'):
 
 
 def train(cfg, flow_path, out, env_factory=Task, device='cpu', demos=None):
+    cfg = copy.deepcopy(cfg)
+    # Persist the estimator choice so new runs are distinguishable from legacy MC runs.
+    cfg['dsrl'].setdefault('gripper_expectation', 'auto')
     validate_config(cfg)
     d, gamma = cfg['dsrl'], cfg['gamma']
     dual = d.get('dual')

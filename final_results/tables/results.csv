@@ -1,0 +1,70 @@
+domain,task,method,success,per_seed,episodes,mean_return,normalized,steps_per_success,source
+Robomimic (state),Can,BC,0.61,122/122/122,600,24.4,,118.89344262295081,runs/chunk_rl_12711426/dsrl_s*
+Robomimic (state),Can,DSRL,0.725,138/147/150,600,29.0,,116.93793103448276,runs/chunk_rl_12711426/dsrl_s*
+Robomimic (state),Can,Dual,0.765,149/148/162,600,30.6,,110.33769063180829,runs/chunk_rl_12711426/dual_s*
+Robomimic (state),Can,"Dual, correction only",0.76,149/147/160,600,30.4,,110.5109649122807,runs/chunk_rl_12711426/dual_s*
+Robomimic (state),Can,dual_aware,,,,,,,runs/chunk_rl_12829103/dual_s*
+Robomimic (state),Can,"dual_aware, correction only",,,,,,,runs/chunk_rl_12829103/dual_s*
+Robomimic (state),Lift,BC,0.495,99/99/99,600,19.8,,57,runs/chunk_rl_12764882/dsrl_s*
+Robomimic (state),Lift,DSRL,0.5766666666666667,128/105/113,600,23.066666666666666,,51.19942196531792,runs/chunk_rl_12764882/dsrl_s*
+Robomimic (state),Lift,Dual,0.525,121/103/91,600,21.0,,42.52063492063492,runs/chunk_rl_12764882/dual_s*
+Robomimic (state),Lift,"Dual, correction only",0.495,117/90/90,600,19.8,,42.861952861952865,runs/chunk_rl_12764882/dual_s*
+Robomimic (state),Lift,dual_aware,,,,,,,runs/chunk_rl_12829104/dual_s*
+Robomimic (state),Lift,"dual_aware, correction only",,,,,,,runs/chunk_rl_12829104/dual_s*
+Robomimic (state),Square,BC,0.735,147/147/147,600,29.4,,167.85034013605443,runs/chunk_rl_12726860/dsrl_s*
+Robomimic (state),Square,DSRL,0.7966666666666666,161/157/160,600,31.866666666666667,,154.5020920502092,runs/chunk_rl_12726860/dsrl_s*
+Robomimic (state),Square,Dual,0.7766666666666666,158/151/157,600,31.066666666666666,,145.74892703862662,runs/chunk_rl_12726860/dual_s*
+Robomimic (state),Square,"Dual, correction only",0.7516666666666667,155/150/146,600,30.066666666666666,,150.98669623059868,runs/chunk_rl_12726860/dual_s*
+Robomimic (state),Square,dual_aware,,,,,,,runs/chunk_rl_12829105/dual_s*
+Robomimic (state),Square,"dual_aware, correction only",,,,,,,runs/chunk_rl_12829105/dual_s*
+Robomimic (image),Can (KL 3),BC,0.745,149/148/150,600,29.8,,164.07829977628634,runs/img_rl_12803904_can/dsrl_s*
+Robomimic (image),Can (KL 3),DSRL,0.7433333333333333,150/148/148,600,29.733333333333334,,165.45291479820628,runs/img_rl_12803904_can/dsrl_s*
+Robomimic (image),Can (KL 3),dual_aware,0.7516666666666667,152/147/152,600,30.066666666666666,,156.60532150776052,runs/img_rl_12803904_can/dual_aware_s*
+Robomimic (image),Can (KL 3),"dual_aware, correction only",0.7683333333333333,153/153/155,600,30.733333333333334,,156.8655097613883,runs/img_rl_12803904_can/dual_aware_s*
+Robomimic (image),Can (KL 0.1),BC,0.74,148/148/148,600,29.6,,164.03378378378378,runs/img_rl_12813854_can/dsrl_kl01_s*
+Robomimic (image),Can (KL 0.1),DSRL,0.75,154/148/148,600,30.0,,155.77555555555554,runs/img_rl_12813854_can/dsrl_kl01_s*
+Robomimic (image),Can (KL 0.1),dual_aware,0.785,153/162/156,600,31.4,,152.32059447983013,runs/img_rl_12813854_can/dual_aware_kl01_s*
+Robomimic (image),Can (KL 0.1),"dual_aware, correction only",0.7916666666666666,153/168/154,600,31.666666666666668,,156.05052631578948,runs/img_rl_12813854_can/dual_aware_kl01_s*
+Robomimic (image),Square (KL 3),BC,0.36,72/72/72,600,14.4,,225.2037037037037,runs/img_rl_12803905_square/dsrl_s*
+Robomimic (image),Square (KL 3),DSRL,0.35333333333333333,69/74/69,600,14.133333333333333,,229.16037735849056,runs/img_rl_12803905_square/dsrl_s*
+Robomimic (image),Square (KL 3),dual_aware,0.355,70/74/69,600,14.2,,207.71361502347418,runs/img_rl_12803905_square/dual_aware_s*
+Robomimic (image),Square (KL 3),"dual_aware, correction only",0.34,65/73/66,600,13.6,,205.14705882352942,runs/img_rl_12803905_square/dual_aware_s*
+Robomimic (image),Lift (KL 0.1),BC,,,,,,,runs/img_rl_12829207_lift/dsrl_kl01_s*
+Robomimic (image),Lift (KL 0.1),DSRL,,,,,,,runs/img_rl_12829207_lift/dsrl_kl01_s*
+Robomimic (image),Lift (KL 0.1),dual_aware,,,,,,,runs/img_rl_12829207_lift/dual_aware_kl01_s*
+Robomimic (image),Lift (KL 0.1),"dual_aware, correction only",,,,,,,runs/img_rl_12829207_lift/dual_aware_kl01_s*
+"Light (PushT, D4RL)",PushT,BC,0.0,0/0/0,150,35.85907639105682,,,runs/light_pusht_12797031/dsrl_s*
+"Light (PushT, D4RL)",PushT,DSRL,0.0,0/0/0,150,31.84647072651444,,,runs/light_pusht_12797031/dsrl_s*
+"Light (PushT, D4RL)",PushT,Dual,0.0,0/0/0,150,28.664755520162398,,,runs/light_pusht_12797031/dual_s*
+"Light (PushT, D4RL)",PushT,"Dual, correction only",0.0,0/0/0,150,41.47225805204629,,,runs/light_pusht_12797031/dual_s*
+"Light (PushT, D4RL)",PushT,dual_aware,0.0,0/0/0,150,30.458327233950833,,,runs/light_pusht_12799619/dual_aware_s*
+"Light (PushT, D4RL)",PushT,"dual_aware, correction only",0.0,0/0/0,150,30.672188259476414,,,runs/light_pusht_12799619/dual_aware_s*
+"Light (PushT, D4RL)",PushT,Gated,0.0,0/0/0,150,36.72954134577981,,,runs/light_pusht_12798719/gated_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,BC,1.0,50/50/50,150,105.26,,300,runs/light_pointmaze_12797032/dsrl_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,DSRL,1.0,50/50/50,150,161.75333333333333,,300,runs/light_pointmaze_12797032/dsrl_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,Dual,1.0,50/50/50,150,179.64,,300,runs/light_pointmaze_12797032/dual_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,"Dual, correction only",1.0,50/50/50,150,112.23333333333333,,300,runs/light_pointmaze_12797032/dual_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,dual_aware,1.0,50/50/50,150,178.8,,300,runs/light_pointmaze_12799620/dual_aware_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,"dual_aware, correction only",1.0,50/50/50,150,115.93333333333334,,300,runs/light_pointmaze_12799620/dual_aware_s*
+"Light (PushT, D4RL)",PointMaze U-Maze,Gated,1.0,50/50/50,150,159.3,,300,runs/light_pointmaze_12798720/gated_s*
+"Light (PushT, D4RL)",PointMaze medium,BC,0.6,30/30/30,150,24.36,1.9511342788083517,600,runs/light_pointmaze_medium_12797741/dsrl_s*
+"Light (PushT, D4RL)",PointMaze medium,DSRL,0.5666666666666667,28/24/33,150,242.83333333333334,65.57364318510538,600,runs/light_pointmaze_medium_12797741/dsrl_s*
+"Light (PushT, D4RL)",PointMaze medium,Dual,0.5,24/28/23,150,230.65333333333334,62.026655794674674,600,runs/light_pointmaze_medium_12797741/dual_s*
+"Light (PushT, D4RL)",PointMaze medium,"Dual, correction only",0.6666666666666666,39/33/28,150,36.72,5.550540202102565,600,runs/light_pointmaze_medium_12797741/dual_s*
+"Light (PushT, D4RL)",PointMaze medium,dual_aware,0.7,31/50/24,150,284.06666666666666,77.58137006513488,600,runs/light_pointmaze_medium_12799621/dual_aware_s*
+"Light (PushT, D4RL)",PointMaze medium,"dual_aware, correction only",0.8266666666666667,41/41/42,150,45.486666666666665,8.103516895269713,600,runs/light_pointmaze_medium_12799621/dual_aware_s*
+"Light (PushT, D4RL)",PointMaze medium,Gated,0.56,28/29/27,150,234.78,63.228399196249164,600,runs/light_pointmaze_medium_12798721/gated_s*
+"Light (PushT, D4RL)",Adroit pen,BC,0.58,29/29/29,150,3271.3786440356735,36.08891186762084,200,runs/light_pen_human_12797742/dsrl_s*
+"Light (PushT, D4RL)",Adroit pen,DSRL,0.64,35/35/26,150,3506.695138838172,38.79912582248793,200,runs/light_pen_human_12797742/dsrl_s*
+"Light (PushT, D4RL)",Adroit pen,Dual,0.6533333333333333,35/29/34,150,3667.5889675637723,40.65219056505984,200,runs/light_pen_human_12797742/dual_s*
+"Light (PushT, D4RL)",Adroit pen,"Dual, correction only",0.6666666666666666,33/32/35,150,3097.3570974500553,34.08465107663915,200,runs/light_pen_human_12797742/dual_s*
+"Light (PushT, D4RL)",Adroit pen,dual_aware,0.5933333333333334,31/30/28,150,3887.449694486053,43.18439558847777,200,runs/light_pen_human_12799622/dual_aware_s*
+"Light (PushT, D4RL)",Adroit pen,"dual_aware, correction only",0.74,35/37/39,150,3650.535521030748,40.455780666930195,200,runs/light_pen_human_12799622/dual_aware_s*
+"Light (PushT, D4RL)",Adroit pen,Gated,0.6,29/36/25,150,3585.4269297484857,39.705904578460384,200,runs/light_pen_human_12798722/gated_s*
+"Light (PushT, D4RL)",Adroit door,BC,0.0,0/0/0,150,-40.807457966495676,0.16751134424855182,,runs/light_door_human_12797743/dsrl_s*
+"Light (PushT, D4RL)",Adroit door,DSRL,0.0,0/0/0,150,-41.50778152752687,0.14406083841940032,,runs/light_door_human_12797743/dsrl_s*
+"Light (PushT, D4RL)",Adroit door,Dual,0.0,0/0/0,150,-39.53648248571406,0.21007026926442768,,runs/light_door_human_12797743/dual_s*
+"Light (PushT, D4RL)",Adroit door,"Dual, correction only",0.0,0/0/0,150,-39.78822133068996,0.20164073243313985,,runs/light_door_human_12797743/dual_s*
+"Light (PushT, D4RL)",Adroit door,dual_aware,0.0,0/0/0,150,-39.640678659889105,0.2065812348725685,,runs/light_door_human_12799623/dual_aware_s*
+"Light (PushT, D4RL)",Adroit door,"dual_aware, correction only",0.0,0/0/0,150,-39.73012723475442,0.20358602745272997,,runs/light_door_human_12799623/dual_aware_s*
+"Light (PushT, D4RL)",Adroit door,Gated,0.0,0/0/0,150,-42.28706205596776,0.11796643921364065,,runs/light_door_human_12798723/gated_s*

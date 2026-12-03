@@ -3,6 +3,7 @@ expectation, the chunk flow correction, and runner bookkeeping."""
 from pathlib import Path
 import tempfile
 import unittest
+import itertools
 
 import numpy as np
 import torch
@@ -54,7 +55,8 @@ class ChunkRLTests(unittest.TestCase):
         torch.testing.assert_close(target, torch.tensor([4., -1.5+.99**2*10], dtype=DTYPE))
 
     def test_gripper_expectation_is_monte_carlo_over_the_frozen_head(self):
-        learner = ChunkDSRLLearner(self.flow, dict(settings(), gripper_samples=4000))
+        learner = ChunkDSRLLearner(self.flow, dict(settings(), gripper_samples=4000,
+                                                 gripper_expectation='monte_carlo'))
         with torch.no_grad():
             for p in self.flow.gripper.parameters():
                 p.zero_()
@@ -63,6 +65,44 @@ class ChunkRLTests(unittest.TestCase):
         value = learner.action_value(GripperSumCritic(), s, torch.zeros(3, 12, dtype=DTYPE))
         # Per step E[g] = -0.2 + 0.5 = 0.3; two steps -> 0.6 (MC standard error ~0.02).
         self.assertLess((value-.6).abs().max().item(), .08)
+
+    def test_exact_gripper_matches_enumeration_without_ranking_noise(self):
+        class NonlinearCritic(nn.Module):
+            def forward(self, x, a):
+                g = a[:, 6::7]
+                q = g.sum(-1).square()+a[:, 0]
+                return torch.stack([q, 1-q])  # min must be inside the expectation
+
+        for h in (1, 4):
+            flow = freeze(ChunkFlow(3, h, hidden=16, max_velocity=6.))
+            learner = ChunkDSRLLearner(flow, settings())
+            # Different probabilities at each time and state catch ordering errors.
+            s = torch.randn(3, 4, dtype=DTYPE)
+            arm = torch.randn(3, 6*h, dtype=DTYPE)
+            critic = NonlinearCritic()
+            probs = flow.gripper_logits(s).softmax(-1)
+            expected = torch.zeros(3, dtype=DTYPE)
+            for seq in itertools.product(range(3), repeat=h):
+                action = torch.zeros(3, h, 7, dtype=DTYPE)
+                action[..., :6] = arm.reshape(3, h, 6)
+                weight = torch.ones(3, dtype=DTYPE)
+                for t, g in enumerate(seq):
+                    action[:, t, 6] = g-1
+                    weight *= probs[:, t, g]
+                expected += weight*critic(s, action.flatten(1)).min(0).values
+            rng = torch.random.get_rng_state().clone()
+            actual = learner.action_value(critic, s, arm)
+            torch.testing.assert_close(actual, expected)
+            self.assertTrue(torch.equal(rng, torch.random.get_rng_state()))
+            # Identical candidates get identical values even across batching boundaries.
+            same = learner.action_value(critic, s[:1].repeat(260, 1), arm[:1].repeat(260, 1))
+            torch.testing.assert_close(same, actual[:1].expand(260))
+
+    def test_gripper_estimator_selection(self):
+        flow = freeze(ChunkFlow(3, 5, hidden=16, max_velocity=6.))
+        self.assertFalse(ChunkDSRLLearner(flow, settings()).exact_gripper)
+        with self.assertRaises(ValueError):
+            ChunkDSRLLearner(flow, dict(settings(), gripper_expectation='exact'))
 
     def test_chunk_correction_starts_at_bc_and_trains(self):
         before = fingerprint(self.flow)

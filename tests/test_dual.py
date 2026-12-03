@@ -188,6 +188,18 @@ class DualTests(unittest.TestCase):
         everything.update_flow(torch.randn(6, 4, dtype=DTYPE))
         self.assertEqual(seen, [24])                 # without the key: every state in the batch
 
+    def test_actor_candidates_come_from_the_noise_actor(self):
+        # candidates='actor': the correction trains on the noise DSRL actually feeds the flow.
+        learner = DualLearner(self.flow, dual_settings(flow_samples=4, candidates='actor'))
+        marker = torch.full((8, learner.flow.continuous_dim), .25, dtype=DTYPE)
+        learner.actor.sample = lambda x, generator=None, deterministic=False: marker[:len(x)]
+        seen, decode = [], learner.flow.base_latent
+        learner.flow.base_latent = lambda s, z, steps=16: seen.append(z.clone()) or decode(s, z, steps)
+        learner.update_flow(torch.randn(2, 4, dtype=DTYPE))
+        self.assertTrue(torch.equal(seen[0], marker))   # 2 states x 4 candidates, all from the actor
+        with self.assertRaises(ValueError):
+            DualLearner(self.flow, dual_settings(candidates='other'))
+
     def test_demo_anchor_requires_demonstrations(self):
         learner = DualLearner(self.flow, dual_settings(demo_weight=1.))
         with self.assertRaises(ValueError):

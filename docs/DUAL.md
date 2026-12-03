@@ -21,11 +21,48 @@ wraps it and trains only `g_theta` (zero-initialized, so training starts exactly
 4. Flow matching on the weighted candidates (pre-tanh targets), plus
    `demo_weight` times unweighted flow matching on BC training demonstrations.
 
-The target is `pi_BC * exp(Q / flow_tau)`: one tilt anchored to BC. Candidates come
-from the BC flow, not from the current corrected flow or from `pi_omega`, so repeated
-flow updates do not compound and steering is not counted twice. Steering then adds
-its own tilt (`kl_beta`) on top. `residual_bound` caps the velocity correction, so for
-the same noise every action stays within a bounded distance of BC's.
+The target is `pi_BC * exp(Q / flow_tau)`, anchored to BC. Candidates come
+from the BC flow, not from the current corrected flow or from `pi_omega`.
+This deliberately avoids recursively tilting the current distribution, but is a
+surrogate: it does not directly optimize actions under the learned noise actor.
+Reshaping changes the mapping that the noise actor and noise critic use. Gains from
+reshaping and steering need not add, and the combination can underperform DSRL.
+`residual_bound` caps each velocity-correction component, not endpoint displacement
+or policy KL. Action displacement is measured separately.
+
+### Candidate weighting and constraints
+
+With `dual.kl_cap`, each state's temperature is chosen by bisection so the sampled
+candidate weights satisfy `KL(w || uniform) = log(M) - entropy(w) <= kl_cap`,
+provided the configured temperature range contains a feasible solution. If even
+`tau_max` is too small, the implementation returns its weights and can exceed the
+cap. `kl_cap_start` and `kl_ramp_updates` optionally ramp this weight constraint.
+It is not a measured or guaranteed KL bound on the fitted flow or executed policy.
+The logged `flow_weight_kl` is the mean candidate-weight KL across states.
+
+Without a KL cap, temperature is fixed unless `displacement_target` is set. That
+older option is heuristic feedback, not a policy trust region; it can drive
+temperature to its floor and collapse candidate weights. Neither option checks
+whether a correction step improves task return.
+
+### Gripper expectation for chunk policies
+
+New chunk runs use `dsrl.gripper_expectation: auto`: exact enumeration for chunk
+lengths up to four. Lift and Can (H=1) use three outcomes instead of eight sampled
+draws; Square (H=4) uses all 81 sequences. The twin-critic minimum is taken before
+averaging with the product of frozen per-step gripper probabilities. Critic calls
+are batched to limit memory. This removes gripper-sampling noise from TD targets,
+noise-critic teachers, and flow candidate rankings; rollout gripper sampling is unchanged.
+
+`monte_carlo` explicitly selects the historical estimator using `gripper_samples`.
+`auto` uses Monte Carlo for H>4; `exact` rejects H>4 to avoid exponential work.
+The original single-step runner already marginalizes its three outcomes exactly.
+This correction does not apply to image policies, whose gripper is continuous.
+
+Rerun both DSRL and dual with the same estimator for a matched comparison. Existing
+results used Monte Carlo in the chunk runner and do not establish the effect of
+this fix. New run configs record the estimator choice; saved rollout policies and
+their evaluation behavior are unchanged.
 
 ## Configuration
 

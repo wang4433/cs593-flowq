@@ -1,0 +1,88 @@
+{
+  "task": "square",
+  "horizon": 400,
+  "gamma": 0.997,
+  "reward_scale": 40.0,
+  "reward_bias": 0.0,
+  "image": {
+    "reinflow_root": "/scratch/gilbreth/hmoondra/cs593_project/ReinFlow",
+    "checkpoint": "models/reinflow/square/state_2000.pt",
+    "normalization": "models/reinflow/square/normalization.npz",
+    "env_meta": "cfg/robomimic/env_meta/square-img.json",
+    "low_dim_keys": [
+      "robot0_eef_pos",
+      "robot0_eef_quat",
+      "robot0_gripper_qpos"
+    ],
+    "image_keys": [
+      "agentview_image"
+    ],
+    "img_shape": [
+      3,
+      96,
+      96
+    ],
+    "obs_dim": 9,
+    "action_dim": 7,
+    "horizon_steps": 4,
+    "time_dim": 32,
+    "spatial_emb": 128,
+    "mlp_dims": [
+      768,
+      768,
+      768
+    ],
+    "vit": {
+      "patch_size": 8,
+      "depth": 1,
+      "embed_dim": 128,
+      "num_heads": 4,
+      "embed_style": "embed2",
+      "embed_norm": 0
+    },
+    "max_denoising_steps": 100
+  },
+  "dsrl": {
+    "seed": 0,
+    "eval_seed": 30000,
+    "hidden": 256,
+    "layers": 3,
+    "layer_norm": true,
+    "batch_size": 256,
+    "lr": 0.0003,
+    "tau": 0.005,
+    "grad_clip": 10.0,
+    "kl_beta": 3.0,
+    "prior_fraction": 0.5,
+    "flow_steps": 8,
+    "replay_capacity": 200000,
+    "warmup_episodes": 50,
+    "critic_warmup_updates": 2000,
+    "pretrain_updates": 2000,
+    "online_steps": 40000,
+    "utd": 5,
+    "eval_episodes": 100,
+    "eval_interval": 10000,
+    "log_stride": 50,
+    "actor_mean_bound": 2.0,
+    "actor_std_min": 0.2,
+    "dual": {
+      "residual_bound": 0.5,
+      "flow_every": 5,
+      "flow_lr": 0.0003,
+      "flow_tau": 1.0,
+      "flow_samples": 32,
+      "demo_weight": 0.0,
+      "demo_batch": 128,
+      "correction_hidden": 256,
+      "correction_layers": 3,
+      "correction_layer_norm": true,
+      "tau_min": 0.01,
+      "tau_max": 100.0,
+      "flow_states": 64,
+      "kl_cap": 1.0,
+      "kl_cap_start": 0.0,
+      "kl_ramp_updates": 4000
+    }
+  }
+}

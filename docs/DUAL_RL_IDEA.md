@@ -26,7 +26,7 @@ state plus time remaining.
 
 ## The objective
 
-Both learners serve one KL-regularized objective:
+The motivating joint objective was:
 
 ```
 J(ω, θ) = E_s E_{z~π_ω} [ Q(s, f_θ(s, z)) ]  −  β · KL(π_ω ‖ N(0, I))  −  τ · KL(p_θ ‖ π_BC)
@@ -34,10 +34,13 @@ J(ω, θ) = E_s E_{z~π_ω} [ Q(s, f_θ(s, z)) ]  −  β · KL(π_ω ‖ N(0, I
 
 where `p_θ` is what the corrected flow produces from plain N(0, I) noise.
 
-- **RL #1** is J's exact ω-step (DSRL). Its optimum re-weights the flow by `exp(Q/β)`.
-- **RL #2** approximates J's θ-step. Its target is the BC distribution re-weighted once,
-  `π_BC · exp(Q/τ)`. Candidates come from the **frozen BC flow with prior noise**
-  ("Option A"), so repeated updates do not compound and steering is not counted twice.
+The implementation is not exact coordinate optimization of this objective.
+RL #1 uses a restricted Gaussian actor and a distilled noise critic. RL #2 fits
+`π_BC · exp(Q/τ)` using frozen BC candidates with prior noise ("Option A"), rather
+than optimizing the executed learned-noise distribution. This choice avoids a
+recursively tilted target but does not guarantee additive gains from the learners.
+The candidate-weight KL cap is also not a KL constraint on the fitted policy.
+See [current implementation details](DUAL.md).
 
 ## Update equations
 
@@ -62,8 +65,8 @@ over the frozen gripper probabilities.
 | Mechanism | Limits |
 |---|---|
 | Noise mean bound (±2) and std range `[actor_std_min, 1]` | How far steering moves the noise |
-| KL weight β | Steering's distance from the noise prior (equal to the action-space distance, since the flow is invertible) |
-| Correction cap r (`residual_bound`) | How far each action can move for the same noise |
+| KL weight β | Steering's distance from the noise prior; under an exact invertible map, this equals KL to the same corrected flow driven by prior noise, not to original BC |
+| Correction cap r (`residual_bound`) | Each component of the velocity correction; not an endpoint-displacement bound |
 | Demo anchor λ (`demo_weight`) | How far the reshaped flow can drift from the demonstrations |
 
 ## Where it lives in the code

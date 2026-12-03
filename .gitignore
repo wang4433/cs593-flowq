@@ -26,3 +26,6 @@ __pycache__/
 *.ckpt
 *.hdf5
 *.h5
+
+# Rendered behaviour videos/filmstrips (large; regenerate with final_results/scripts/render_media.sh)
+/final_results/media/
