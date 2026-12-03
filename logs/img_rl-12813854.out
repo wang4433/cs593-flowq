@@ -1,0 +1,72 @@
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-02 22:24:12 unit tests
+Ran 41 tests in 42.514s
+
+OK
+can unexpected checkpoint keys: []
+square unexpected checkpoint keys: []
+can action spread across noise: 1 step 0.0507, 8 steps 0.0227
+can reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+square reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 149, in free
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+OpenGL.raw.EGL._errors.EGLError: <exception str() failed>
+== 2026-12-02 22:25:44 train (can, image BC): [dsrl_kl01 dual_aware_kl01] seeds [0 1 2], 1 threads per run on 8 CPUs
+== 2026-12-02 23:54:13 held-out paired evaluation (seeds 60000-60199)
+== 2026-12-03 00:29:17 comparison
+Per-run evaluations (seeds 30000+, 100 episodes):
+  dsrl_kl01_s0 online= 10001  bc=79/100 dsrl=78/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 99 obs 99 (max |obs diff| 2.3e-04)
+  dsrl_kl01_s0 online= 20000  bc=79/100 dsrl=80/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04)
+  dsrl_kl01_s1 online= 10003  bc=77/100 dsrl=81/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04)
+  dsrl_kl01_s1 online= 20003  bc=77/100 dsrl=80/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04)
+  dsrl_kl01_s2 online= 10001  bc=80/100 dsrl=83/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 98 obs 98 (max |obs diff| 1.7e-04)
+  dsrl_kl01_s2 online= 20000  bc=80/100 dsrl=78/100  flow_updates=0  mean_update_s=0.075
+      starts identical: dsrl scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04)
+  dual_aware_kl01_s0 online= 10003  bc=79/100 reshaped=78/100 dsrl=80/100  flow_updates=5434  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 99 obs 99 (max |obs diff| 2.3e-04); dsrl scene 100/100 image 99 obs 99 (max |obs diff| 2.3e-04)
+  dual_aware_kl01_s0 online= 20000  bc=79/100 reshaped=81/100 dsrl=83/100  flow_updates=5434  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04); dsrl scene 100/100 image 99 obs 99 (max |obs diff| 2.3e-04)
+  dual_aware_kl01_s1 online= 10001  bc=80/100 reshaped=82/100 dsrl=78/100  flow_updates=5433  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 99 obs 99 (max |obs diff| 1.7e-04); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  dual_aware_kl01_s1 online= 20000  bc=78/100 reshaped=85/100 dsrl=84/100  flow_updates=5433  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  dual_aware_kl01_s2 online= 10000  bc=79/100 reshaped=79/100 dsrl=83/100  flow_updates=5432  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 98 obs 98 (max |obs diff| 1.9e-04); dsrl scene 100/100 image 98 obs 98 (max |obs diff| 2.3e-04)
+  dual_aware_kl01_s2 online= 20002  bc=79/100 reshaped=80/100 dsrl=85/100  flow_updates=5432  mean_update_s=0.093
+      starts identical: reshaped scene 100/100 image 99 obs 99 (max |obs diff| 1.9e-04); dsrl scene 100/100 image 98 obs 98 (max |obs diff| 1.9e-04)
+
+Held-out (seeds 60000-60199, 200 episodes), pooled over seeds:
+  dsrl_kl01_s0 bc=148/200 dsrl=154/200  steered vs bc: gained 18, lost 12
+      starts identical: dsrl scene 200/200 image 198 obs 198 (max |obs diff| 1.8e-04)
+  dsrl_kl01_s1 bc=148/200 dsrl=148/200  steered vs bc: gained 13, lost 13
+      starts identical: dsrl scene 200/200 image 199 obs 199 (max |obs diff| 1.4e-04)
+  dsrl_kl01_s2 bc=148/200 dsrl=148/200  steered vs bc: gained 14, lost 14
+      starts identical: dsrl scene 200/200 image 198 obs 198 (max |obs diff| 4.3e-04)
+  dual_aware_kl01_s0 bc=150/200 reshaped=153/200 dsrl=153/200  steered vs bc: gained 18, lost 15
+      starts identical: reshaped scene 200/200 image 198 obs 198 (max |obs diff| 1.4e-04); dsrl scene 200/200 image 198 obs 198 (max |obs diff| 1.4e-04)
+  dual_aware_kl01_s1 bc=148/200 reshaped=168/200 dsrl=162/200  steered vs bc: gained 27, lost 13
+      starts identical: reshaped scene 200/200 image 199 obs 199 (max |obs diff| 2.5e-04); dsrl scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00)
+  dual_aware_kl01_s2 bc=150/200 reshaped=154/200 dsrl=156/200  steered vs bc: gained 23, lost 17
+      starts identical: reshaped scene 200/200 image 197 obs 197 (max |obs diff| 2.9e-04); dsrl scene 200/200 image 198 obs 198 (max |obs diff| 1.4e-04)
+  pooled dsrl_kl01 bc        444/600 = 0.740  steps/success 164
+  pooled dsrl_kl01 dsrl      450/600 = 0.750  steps/success 156
+  pooled dual_aware_kl01 bc        448/600 = 0.747  steps/success 166
+  pooled dual_aware_kl01 dsrl      471/600 = 0.785  steps/success 152
+  pooled dual_aware_kl01 reshaped  475/600 = 0.792  steps/success 156
+
+dsrl_kl01 vs DSRL, steered arms on the same held-out starts (paired within each training seed):
+  all seeds: dsrl_kl01-only 0, dsrl-only 0
+
+dual_aware_kl01 vs DSRL, steered arms on the same held-out starts (paired within each training seed):
+  all seeds: dual_aware_kl01-only 0, dsrl-only 0
+
+Final flow correction (last logged update of each dual run):
+  dual_aware_kl01_s0: flow_tau=0.0187 flow_kl_cap=1 flow_weight_kl=0.7493 flow_displacement_mean=0.01304 flow_displacement_max=0.7386 flow_weight_ess=11.9
+  dual_aware_kl01_s1: flow_tau=0.0183 flow_kl_cap=1 flow_weight_kl=0.7743 flow_displacement_mean=0.01122 flow_displacement_max=0.6207 flow_weight_ess=11.48
+  dual_aware_kl01_s2: flow_tau=0.01952 flow_kl_cap=1 flow_weight_kl=0.7436 flow_displacement_mean=0.01281 flow_displacement_max=0.4686 flow_weight_ess=12.58
+== 2026-12-03 00:29:19 done: runs/img_rl_12813854_can

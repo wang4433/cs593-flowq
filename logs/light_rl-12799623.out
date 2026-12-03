@@ -1,0 +1,264 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task door_human | methods dual_aware | device cuda | seeds 0 1 2 | out runs/light_door_human_12799623 | reused BC runs/light_door_human_12797743/bc/flow.pt | baseline runs/light_door_human_12797743
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "dual_aware"
+  ],
+  "runs": [
+    {
+      "method": "dual_aware",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.22748456305357,
+          "normalized_score": 0.2203190389931183
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.277034886415684,
+          "normalized_score": 0.21865983174965273
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.59522850280602,
+          "normalized_score": 0.10754913640057173
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.25226635094601,
+          "normalized_score": 0.21948921349073625
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -38.68238594197605,
+          "normalized_score": 0.23857182765577475
+        }
+      }
+    },
+    {
+      "method": "dual_aware",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -40.444018806260836,
+          "normalized_score": 0.17958302979490576
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -40.327527785552675,
+          "normalized_score": 0.18348376610181488
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.71150057468178,
+          "normalized_score": 0.20411161958683235
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -40.18955408254066,
+          "normalized_score": 0.18810385638401775
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -40.15774071760056,
+          "normalized_score": 0.1891691363250158
+        }
+      }
+    },
+    {
+      "method": "dual_aware",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.51887833494884,
+          "normalized_score": 0.2105616322957673
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.317473307698954,
+          "normalized_score": 0.21730573924419763
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.216615505092825,
+          "normalized_score": 0.12022710468919638
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.922843558583196,
+          "normalized_score": 0.19703473721853307
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.76932079756557,
+          "normalized_score": 0.20217549231019513
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": -45.80706024169922,
+    "max": 2940.578369140625
+  },
+  "baseline_run": "runs/light_door_human_12797743"
+}

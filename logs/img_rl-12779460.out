@@ -1,0 +1,46 @@
+GPU: NVIDIA A30 | torch 2.5.1+cu124
+== 2026-12-02 03:06:37 unit tests
+Ran 38 tests in 65.100s
+
+OK
+  ROBOSUITE_DEFAULT_LOGGER.warn("It is recommended to use a private macro file")
+[robosuite WARNING] It is recommended to use a private macro file (macros.py:54)
+/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/macros.py:55: DeprecationWarning: The 'warn' method is deprecated, use 'warning' instead
+  ROBOSUITE_DEFAULT_LOGGER.warn("To setup, run: python {}/scripts/setup_macros.py".format(robosuite.__path__[0]))
+[robosuite WARNING] To setup, run: python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/scripts/setup_macros.py (macros.py:55)
+test_bc_arm_is_reproducible (test_img_rl.ImageRL)
+Same reset seed and noise generator -> identical BC chunk (the paired evaluation relies on it). ... /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/contextlib.py:103: FutureWarning: `torch.backends.cuda.sdp_kernel()` is deprecated. In the future, this context manager will be removed. Please see `torch.nn.attention.sdpa_kernel()` for the new context manager, with updated signature.
+  self.gen = func(*args, **kwds)
+FAIL
+test_checkpoints_load_completely (test_img_rl.ImageRL) ... ok
+test_dsrl_and_dual_updates (test_img_rl.ImageRL) ... /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/contextlib.py:103: FutureWarning: `torch.backends.cuda.sdp_kernel()` is deprecated. In the future, this context manager will be removed. Please see `torch.nn.attention.sdpa_kernel()` for the new context manager, with updated signature.
+  self.gen = func(*args, **kwds)
+ok
+test_features_and_decoding_match_reinflow (test_img_rl.ImageRL)
+Cached features == VisionFlowMLP's cond_encoded; our Euler decode == ReFlow.sample ... ok
+test_noise_moves_actions_with_eight_steps (test_img_rl.ImageRL)
+With 8 steps the executed chunk depends on the noise (something to steer). ... ok
+test_residual_flow_starts_at_bc (test_img_rl.ImageRL) ... ok
+test_task_reward_and_termination (test_img_rl.ImageRL) ... ok
+
+======================================================================
+FAIL: test_bc_arm_is_reproducible (test_img_rl.ImageRL)
+Same reset seed and noise generator -> identical BC chunk (the paired evaluation relies on it).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/tests_img/test_img_rl.py", line 114, in test_bc_arm_is_reproducible
+    self.assertTrue(np.array_equal(*plans))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 7 tests in 43.328s
+
+FAILED (failures=1)
+Created environment with name PickPlaceCan
+Action size is 7
+Created environment with name NutAssemblySquare
+Action size is 7
+can unexpected checkpoint keys: []
+square unexpected checkpoint keys: []
+can action spread across noise: 1 step 0.0864, 8 steps 0.0149
+IMAGE TESTS FAILED

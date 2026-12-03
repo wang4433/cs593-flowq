@@ -1,0 +1,31 @@
+test_baseline_and_fresh_learner_reproduce_chunked_bc (test_chunk_rl.ChunkRLTests) ... ok
+test_chunk_correction_starts_at_bc_and_trains (test_chunk_rl.ChunkRLTests) ... ok
+test_chunk_td_target_uses_discount_of_executed_steps (test_chunk_rl.ChunkRLTests) ... ok
+test_exact_gripper_matches_enumeration_without_ranking_noise (test_chunk_rl.ChunkRLTests) ... ok
+test_gripper_estimator_selection (test_chunk_rl.ChunkRLTests) ... ok
+test_gripper_expectation_is_monte_carlo_over_the_frozen_head (test_chunk_rl.ChunkRLTests) ... ok
+test_runner_bookkeeping_and_checkpoint_roundtrip (test_chunk_rl.ChunkRLTests) ... {"stage": "warmup", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0}
+{"stage": "online", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0, "training_env_steps": 6}
+{"stage": "warmup", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0}
+{"stage": "online", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0, "training_env_steps": 6}
+ok
+test_adaptive_tau_holds_displacement_target (test_dual.DualTests) ... ok
+test_correction_is_sized_independently_and_starts_at_bc (test_dual.DualTests) ... ok
+test_demo_anchor_requires_demonstrations (test_dual.DualTests) ... ok
+test_flow_update_tilts_prior_toward_rewarded_mode (test_dual.DualTests) ... ok
+test_flow_update_uses_a_subset_of_states (test_dual.DualTests) ... ok
+test_kl_cap_bounds_each_state_tilt (test_dual.DualTests) ... ok
+test_kl_cap_config_validation (test_dual.DualTests) ... ok
+test_kl_cap_ramps_from_bc_and_replaces_tau_controller (test_dual.DualTests) ... ok
+test_residual_flow_starts_at_bc_and_is_bounded (test_dual.DualTests) ... ok
+test_runner_three_arm_evaluation_and_checkpoint_roundtrip (test_dual.DualTests) ... 
+Prior-noise rewarded-mode fraction: BC=0.504, corrected flow=0.961
+{"stage": "start", "device": "cpu", "torch": "2.5.1+cpu"}
+{"stage": "warmup", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0}
+{"stage": "online", "episode": 0, "steps": 3, "success": false, "return_sum": -3.0, "training_env_steps": 6}
+ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 33.776s
+
+OK

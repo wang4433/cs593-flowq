@@ -1,0 +1,131 @@
+Source:      /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-gpu
+Destination: /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img
+Packages: 32
+Files: 31970
+
+Downloading and Extracting Packages: ...working... done
+
+## Package Plan ##
+
+  environment location: /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img
+
+  added / updated specs:
+    - defaults/linux-64::_libgcc_mutex==0.1=main
+    - defaults/linux-64::_openmp_mutex==5.1=52_gnu
+    - defaults/linux-64::bzip2==1.0.8=h5eee18b_6
+    - defaults/linux-64::ca-certificates==2026.10.20=h06a4308_0
+    - defaults/linux-64::ld_impl_linux-64==2.44=h9e0c5a2_3
+    - defaults/linux-64::libexpat==2.9.0=h7354ed3_0
+    - defaults/linux-64::libffi==3.4.8=h06d3fd0_3
+    - defaults/linux-64::libgcc-ng==15.2.0=h166f726_8
+    - defaults/linux-64::libgcc==15.2.0=h69a1729_8
+    - defaults/linux-64::libnsl==2.0.0=h5eee18b_0
+    - defaults/linux-64::libstdcxx==15.2.0=h39759b7_8
+    - defaults/linux-64::libuuid==1.41.5=h5eee18b_0
+    - defaults/linux-64::libxcb==1.17.0=h9b100fa_0
+    - defaults/linux-64::libzlib==1.3.2=h47b2149_0
+    - defaults/linux-64::ncurses==6.6=hfaaeb4e_0
+    - defaults/linux-64::openssl==3.5.9=h1b28b03_0
+    - defaults/linux-64::packaging==26.3=py310h06a4308_0
+    - defaults/linux-64::pthread-stubs==0.3=h47b2149_2
+    - defaults/linux-64::python==3.10.22=hd9cb797_0
+    - defaults/linux-64::readline==8.3=hc2a1206_0
+    - defaults/linux-64::setuptools==84.0.0=py310h06a4308_0
+    - defaults/linux-64::sqlite==3.53.4=h795bf6d_0
+    - defaults/linux-64::tk==8.6.15=h54e0aa7_0
+    - defaults/linux-64::wheel==0.48.0=py310h06a4308_0
+    - defaults/linux-64::xorg-libx11==1.8.14=h65de747_0
+    - defaults/linux-64::xorg-libxau==1.0.12=h9b100fa_0
+    - defaults/linux-64::xorg-libxdmcp==1.1.5=h9b100fa_0
+    - defaults/linux-64::xorg-xorgproto==2025.1=h47b2149_0
+    - defaults/linux-64::xz==5.8.4=h140a991_0
+    - defaults/linux-64::zlib==1.3.2=h47b2149_0
+    - defaults/noarch::pip==26.2.2=pyhc872135_0
+    - defaults/noarch::tzdata==2026c=he532380_0
+
+
+The following NEW packages will be INSTALLED:
+
+  _libgcc_mutex      pkgs/main/linux-64::_libgcc_mutex-0.1-main 
+  _openmp_mutex      pkgs/main/linux-64::_openmp_mutex-5.1-52_gnu 
+  bzip2              pkgs/main/linux-64::bzip2-1.0.8-h5eee18b_6 
+  ca-certificates    pkgs/main/linux-64::ca-certificates-2026.10.20-h06a4308_0 
+  ld_impl_linux-64   pkgs/main/linux-64::ld_impl_linux-64-2.44-h9e0c5a2_3 
+  libexpat           pkgs/main/linux-64::libexpat-2.9.0-h7354ed3_0 
+  libffi             pkgs/main/linux-64::libffi-3.4.8-h06d3fd0_3 
+  libgcc             pkgs/main/linux-64::libgcc-15.2.0-h69a1729_8 
+  libgcc-ng          pkgs/main/linux-64::libgcc-ng-15.2.0-h166f726_8 
+  libnsl             pkgs/main/linux-64::libnsl-2.0.0-h5eee18b_0 
+  libstdcxx          pkgs/main/linux-64::libstdcxx-15.2.0-h39759b7_8 
+  libuuid            pkgs/main/linux-64::libuuid-1.41.5-h5eee18b_0 
+  libxcb             pkgs/main/linux-64::libxcb-1.17.0-h9b100fa_0 
+  libzlib            pkgs/main/linux-64::libzlib-1.3.2-h47b2149_0 
+  ncurses            pkgs/main/linux-64::ncurses-6.6-hfaaeb4e_0 
+  openssl            pkgs/main/linux-64::openssl-3.5.9-h1b28b03_0 
+  packaging          pkgs/main/linux-64::packaging-26.3-py310h06a4308_0 
+  pip                pkgs/main/noarch::pip-26.2.2-pyhc872135_0 
+  pthread-stubs      pkgs/main/linux-64::pthread-stubs-0.3-h47b2149_2 
+  python             pkgs/main/linux-64::python-3.10.22-hd9cb797_0 
+  readline           pkgs/main/linux-64::readline-8.3-hc2a1206_0 
+  setuptools         pkgs/main/linux-64::setuptools-84.0.0-py310h06a4308_0 
+  sqlite             pkgs/main/linux-64::sqlite-3.53.4-h795bf6d_0 
+  tk                 pkgs/main/linux-64::tk-8.6.15-h54e0aa7_0 
+  tzdata             pkgs/main/noarch::tzdata-2026c-he532380_0 
+  wheel              pkgs/main/linux-64::wheel-0.48.0-py310h06a4308_0 
+  xorg-libx11        pkgs/main/linux-64::xorg-libx11-1.8.14-h65de747_0 
+  xorg-libxau        pkgs/main/linux-64::xorg-libxau-1.0.12-h9b100fa_0 
+  xorg-libxdmcp      pkgs/main/linux-64::xorg-libxdmcp-1.1.5-h9b100fa_0 
+  xorg-xorgproto     pkgs/main/linux-64::xorg-xorgproto-2025.1-h47b2149_0 
+  xz                 pkgs/main/linux-64::xz-5.8.4-h140a991_0 
+  zlib               pkgs/main/linux-64::zlib-1.3.2-h47b2149_0 
+
+
+
+Downloading and Extracting Packages: ...working... done
+Preparing transaction: - \ | / - \ | / - \ | / done
+Verifying transaction: \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | done
+Executing transaction: - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ | / - \ done
+#
+# To activate this environment, use
+#
+#     $ conda activate /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img
+#
+# To deactivate an active environment, use
+#
+#     $ conda deactivate
+
+clone exit 0
+Collecting robomimic==0.3.0
+  Downloading robomimic-0.3.0.tar.gz (215 kB)
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Collecting gym==0.22.0
+  Downloading gym-0.22.0.tar.gz (631 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 631.1/631.1 kB 17.7 MB/s  0:00:00
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Collecting einops==0.8.0
+  Downloading einops-0.8.0-py3-none-any.whl.metadata (12 kB)
+Downloading einops-0.8.0-py3-none-any.whl (43 kB)
+Building wheels for collected packages: robomimic, gym
+  Building wheel for robomimic (pyproject.toml): started
+  Building wheel for robomimic (pyproject.toml): finished with status 'done'
+  Created wheel for robomimic: filename=robomimic-0.3.0-py3-none-any.whl size=251474 sha256=cbe1034c9f71fa9d16f05a7a1ff3f6f19078273852c0e7eac7d29e39eb52129e
+  Stored in directory: /home/hmoondra/.cache/pip/wheels/68/43/fd/39925380238401bca284dad9e01070cbb7080b5894c7cc0c59
+  Building wheel for gym (pyproject.toml): started
+  Building wheel for gym (pyproject.toml): finished with status 'done'
+  Created wheel for gym: filename=gym-0.22.0-py3-none-any.whl size=708478 sha256=7e963add956108379f959e6b6d32c1c70139e52c3480192a3c0083b648455d09
+  Stored in directory: /home/hmoondra/.cache/pip/wheels/42/e8/e8/6dfbc92a1dcd76c1a5e2bb982750fd6b7e792239f46039e6b1
+Successfully built robomimic gym
+Installing collected packages: robomimic, gym, einops
+
+Successfully installed einops-0.8.0 gym-0.22.0 robomimic-0.3.0
+pip exit 0

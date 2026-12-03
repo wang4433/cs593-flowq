@@ -1,0 +1,20 @@
+test_chunk_discount_and_terminal_mask (test_light.LightTests) ... ok
+test_features_and_action_coordinates (test_light.LightTests) ... ok
+test_matched_initialization (test_light.LightTests) ... ok
+test_real_environments_and_prepared_data (test_light.LightTests) ... AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+ok
+test_short_real_training_and_reload (test_light.LightTests) ... FAIL
+
+======================================================================
+FAIL: test_short_real_training_and_reload (test_light.LightTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/tests_light/test_light.py", line 98, in test_short_real_training_and_reload
+    self.assertEqual(evaluate(cfg,base,learner,1,60000),
+AssertionError: {'bc'[332 chars]871641, 'episodes': [{'seed': 60000, 'success'[448 chars]]}]}} != {'bc'[332 chars]871642, 'episodes': [{'seed': 60000, 'success'[448 chars]]}]}}
+Diff is 2699 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 5 tests in 16.730s
+
+FAILED (failures=1)

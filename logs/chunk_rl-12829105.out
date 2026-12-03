@@ -1,0 +1,9 @@
+== 2026-12-03 11:57:40 reused runs/chunk_rl_12726860/dsrl_s0 (trained and held-out evaluated in an earlier job)
+== 2026-12-03 11:57:42 reused runs/chunk_rl_12726860/dsrl_s1 (trained and held-out evaluated in an earlier job)
+== 2026-12-03 11:57:45 reused runs/chunk_rl_12726860/dsrl_s2 (trained and held-out evaluated in an earlier job)
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-03 11:57:48 unit tests
+Ran 42 tests in 68.012s
+
+OK
+== 2026-12-03 11:59:00 train (square on cuda, BC runs/chunk_bc/h4_wide/flow_50000.pt): dsrl seeds [] (square_chunk_dsrl_succ40kmc.json), dual seeds [0 1 2] (square_chunk_dual_awaresucc40k.json), 5 threads per run on 16 CPUs

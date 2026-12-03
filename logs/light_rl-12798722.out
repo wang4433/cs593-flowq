@@ -1,0 +1,267 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pen_human | methods gated | device cuda | seeds 0 1 2 | out runs/light_pen_human_12798722 | reused BC runs/light_pen_human_12797742/bc/flow.pt | baseline runs/light_pen_human_12797742
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "gated"
+  ],
+  "runs": [
+    {
+      "method": "gated",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.58,
+          "mean_return": 3579.976971336964,
+          "normalized_score": 39.64314584974618
+        },
+        "dsrl": {
+          "success_rate": 0.58,
+          "mean_return": 3491.449410294503,
+          "normalized_score": 38.62354600533972,
+          "gate_open_fraction": 0.0657
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 3497.7344222313845,
+          "normalized_score": 38.69593247027196
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.66,
+          "mean_return": 2901.080116307388,
+          "normalized_score": 31.824076628758704
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 4225.5589597527505,
+          "normalized_score": 47.07851724357281
+        }
+      }
+    },
+    {
+      "method": "gated",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.64,
+          "mean_return": 3949.1315633809195,
+          "normalized_score": 43.894815727214294
+        },
+        "dsrl": {
+          "success_rate": 0.72,
+          "mean_return": 4128.155506715935,
+          "normalized_score": 45.95669095138166,
+          "gate_open_fraction": 0.0463
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 3785.921091361651,
+          "normalized_score": 42.01506924016788
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.64,
+          "mean_return": 3053.706541488315,
+          "normalized_score": 33.58192330988605
+        },
+        "dsrl": {
+          "success_rate": 0.58,
+          "mean_return": 2942.228602485736,
+          "normalized_score": 32.297996723370616
+        }
+      }
+    },
+    {
+      "method": "gated",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.56,
+          "mean_return": 3759.5400801241967,
+          "normalized_score": 41.711230812493454
+        },
+        "dsrl": {
+          "success_rate": 0.5,
+          "mean_return": 3136.6758722350187,
+          "normalized_score": 34.537507262766816,
+          "gate_open_fraction": 0.0507
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.52,
+          "mean_return": 3236.429902921481,
+          "normalized_score": 35.68640589918188
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.7,
+          "mean_return": 3337.284634554463,
+          "normalized_score": 36.84798165558754
+        },
+        "dsrl": {
+          "success_rate": 0.68,
+          "mean_return": 3834.979340452829,
+          "normalized_score": 42.58008856919049
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "gated",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "gated",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "gated",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "gated",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "gated",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "gated",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": 137.92955108500217,
+    "max": 8820.50845967583
+  },
+  "baseline_run": "runs/light_pen_human_12797742"
+}

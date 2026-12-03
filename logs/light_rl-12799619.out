@@ -1,0 +1,237 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pusht | methods dual_aware | device cuda | seeds 0 1 2 | out runs/light_pusht_12799619 | reused BC runs/light_pusht_12797031/bc/flow.pt | baseline runs/light_pusht_12797031
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "dual_aware"
+  ],
+  "runs": [
+    {
+      "method": "dual_aware",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 27.1261264381829
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 26.121676690380447
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 42.303769562469796
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 37.4102012424802
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 19.691328067898603
+        }
+      }
+    },
+    {
+      "method": "dual_aware",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105681
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 27.30445245783017
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 27.36957693810639
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105681
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 25.24818858995998
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 38.68395648243341
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 31.134718598111526
+        }
+      }
+    },
+    {
+      "method": "dual_aware",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105681
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 37.58598588241617
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 37.88372807336567
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 27.98745402711355
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 35.85907639105682
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": 48.32261643122526
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 35.16821989447707
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "dual_aware",
+        "dsrl"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "dual_aware",
+        "dual"
+      ],
+      "warmup_identical": false,
+      "identical": false,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 8.526512829121202e-14
+    }
+  ],
+  "reference_scores": null,
+  "baseline_run": "runs/light_pusht_12797031"
+}

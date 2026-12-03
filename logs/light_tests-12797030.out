@@ -1,0 +1,6 @@
+{"update": 2, "train_loss": 1.318512055400245, "valid_loss": 1.3016286362729932}
+{"update": 2, "train_loss": 14.156032998317654, "valid_loss": 9.462577176168427}
+pusht dsrl CUDA updates passed
+pusht dual CUDA updates passed
+pointmaze dsrl CUDA updates passed
+pointmaze dual CUDA updates passed

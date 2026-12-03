@@ -1,0 +1,10 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | device cuda
+{"update": 2, "train_loss": 2.8927573967604308, "valid_loss": 2.5560178803164}
+{"update": 2, "train_loss": 7.949925402378212, "valid_loss": 8.711272175325007}
+{"update": 2, "train_loss": 14.156032998317654, "valid_loss": 9.462577176168427}
+{"update": 2, "train_loss": 11.257976602271338, "valid_loss": 9.4347080813389}
+{"update": 2, "train_loss": 1.318512055400245, "valid_loss": 1.3016286362729932}
+pusht dsrl CUDA updates passed
+pusht dual CUDA updates passed
+pointmaze dsrl CUDA updates passed
+pointmaze dual CUDA updates passed

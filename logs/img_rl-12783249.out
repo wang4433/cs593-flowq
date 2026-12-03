@@ -1,0 +1,14 @@
+GPU: NVIDIA A30 | torch 2.5.1+cu124
+== 2026-12-02 05:53:41 unit tests
+Ran 38 tests in 81.561s
+
+OK
+can unexpected checkpoint keys: []
+square unexpected checkpoint keys: []
+can action spread across noise: 1 step 0.0534, 8 steps 0.0218
+can reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+square reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+can action spread across noise: 1 step 0.0534, 8 steps 0.0218
+can reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+square reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+== 2026-12-02 05:56:33 train (square, image BC): dsrl + dual seeds [0 1 2], 1 threads per run on 8 CPUs
