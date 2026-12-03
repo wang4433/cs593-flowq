@@ -9,8 +9,20 @@ __pycache__/
 /deliverables/
 /artifacts/
 /.venv/
+/.venv-light/
 .env
 .env.*
 /.aws/
 /.codex/
 /.agents/
+
+# Large local assets: never commit (model weights, copied third-party repos, dropped VLA setup)
+/models/
+/third_party/
+/vla/
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.hdf5
+*.h5

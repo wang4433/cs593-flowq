@@ -1,0 +1,9 @@
+# Install in a venv with the project's GPU torch environment as its base.
+gym-pusht==0.1.8
+gymnasium-robotics==1.4.2
+minari[hf]==0.5.3
+gymnasium==1.4.0
+zarr==2.18.3
+numcodecs==0.12.1
+opencv-python==4.11.0.86
+numpy==1.26.4

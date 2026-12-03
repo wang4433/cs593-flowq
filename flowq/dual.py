@@ -4,18 +4,20 @@ The executed arm command decodes learned noise z ~ pi_omega(.|s) through the flo
 v = v_BC + r*tanh(g_theta). DSRL trains pi_omega and both critics exactly as before.
 The correction g_theta is trained by flow matching on candidates a = f_BC(s, z),
 z ~ N(0,I) through the FROZEN BC flow, weighted per state by softmax(Q/tau). Its
-target is pi_BC * exp(Q/tau): one tilt anchored to BC, so repeated flow updates do
-not compound and steering does not count twice (Option A). An optional unweighted
+target is pi_BC * exp(Q/tau): a target anchored to BC (Option A). This surrogate
+does not optimize the executed learned-noise distribution; its gains need not
+combine with steering. An optional unweighted
 demonstration term anchors the correction further. See docs/DUAL.md.
 
-Optional trust region (``dual.displacement_target``): tau is the multiplier of
-KL(p_theta || pi_BC) in max E[Q] - tau*KL, so it is adapted by dual ascent to hold the
-mean action displacement |f_theta(s,z) - f_BC(s,z)| at the target: tau shrinks
+Optional heuristic controller (``dual.displacement_target``): tau is adapted using
+mean action displacement |f_theta(s,z) - f_BC(s,z)|: tau shrinks
 (stronger tilt) while the correction moves less than the target and grows back
-(tilt toward BC itself) when it moves more. Without the key tau stays fixed.
+(tilt toward BC itself) when it moves more. This is not a policy KL constraint or
+an exact dual-ascent update. Without the key tau stays fixed.
 
 Alternative per-state KL cap (``dual.kl_cap``, nats): on the M candidates of a state the
-weights' KL to uniform, log M - entropy(w), is the sample estimate of KL(target || pi_BC).
+weights' KL to uniform is log M - entropy(w). This discrete constraint does not
+bound the fitted flow's KL to BC or the executed learned-noise policy's KL.
 Each state's tau is set (by bisection) to the sharpest tilt whose KL stays within the cap,
 so no state's target collapses onto the one candidate a still-noisy critic overrates. The
 cap ramps linearly from ``kl_cap_start`` to ``kl_cap`` over the first ``kl_ramp_updates``
@@ -27,7 +29,7 @@ import math
 import torch
 from torch import nn
 
-from .dsrl import DSRLLearner
+from .dsrl import DSRLLearner, state_features
 from .flow import DTYPE, Flow, finite, mlp, rk4
 
 
@@ -136,6 +138,8 @@ class DualLearner(DSRLLearner):
 
     def init_correction_training(self):
         """Optimizer, counters and the (possibly adaptive) temperature of the correction."""
+        if self.dual.get('candidates', 'prior') not in ('prior', 'actor'):
+            raise ValueError("dual.candidates must be 'prior' or 'actor'")
         self.flow_opt = torch.optim.Adam(self.flow.correction.parameters(), lr=self.dual['flow_lr'])
         self.flow_updates = 0
         self.flow_tau = float(self.dual['flow_tau'])
@@ -152,7 +156,7 @@ class DualLearner(DSRLLearner):
         return start+frac*(d['kl_cap']-start)
 
     def adapt_tau(self, displacement):
-        """Dual ascent on log tau toward the mean-displacement target (trust region of BC)."""
+        """Heuristic log-temperature feedback using measured mean displacement."""
         d = self.dual
         target = d.get('displacement_target')
         if target is None:
@@ -180,11 +184,19 @@ class DualLearner(DSRLLearner):
             states = states[:d['flow_states']]
         steps = self.cfg.get('train_flow_steps', self.cfg['flow_steps'])
         cap = self.current_kl_cap()
+        # Flow output -> executed action. Our robomimic flows squash with tanh; a flow that
+        # already returns executed actions (flowq/img_rl.py, clamped) supplies the identity.
+        squash = getattr(self.flow, 'squash', torch.tanh)
         with torch.no_grad():
             rep = states.repeat_interleave(m, 0)
-            z = torch.randn(len(rep), self.flow.continuous_dim, dtype=states.dtype, device=states.device)
+            if d.get('candidates', 'prior') == 'actor':
+                # Candidates from the noise the DSRL actor actually feeds the flow, so the
+                # correction improves the actions that get executed (prior: N(0, I) noise).
+                z = self.actor.sample(state_features(self.flow, rep))
+            else:
+                z = torch.randn(len(rep), self.flow.continuous_dim, dtype=states.dtype, device=states.device)
             y = self.flow.base_latent(rep, z, steps)
-            q = self.action_value(self.action_critic, rep, torch.tanh(y)).reshape(-1, m)
+            q = self.action_value(self.action_critic, rep, squash(y)).reshape(-1, m)
             # Within-state weights: candidates compete only with each other, so no V(s) is needed.
             if cap is None:
                 w, state_tau = torch.softmax(q/self.flow_tau, -1), None
@@ -204,7 +216,7 @@ class DualLearner(DSRLLearner):
         with torch.no_grad():
             # Same noise through the corrected and the BC flow: how far actions moved.
             k = min(len(states), 64)
-            moved = (self.flow.decode(states[:k], z[::m][:k], steps)-torch.tanh(y[::m][:k])).abs()
+            moved = (self.flow.decode(states[:k], z[::m][:k], steps)-squash(y[::m][:k])).abs()
         if cap is None:
             tau_used = self.flow_tau
             self.adapt_tau(moved.mean().item())
