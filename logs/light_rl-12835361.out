@@ -1,0 +1,279 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task door_human | methods joint | device cuda | seeds 0 1 2 | out runs/light_door_human_12835361 | reused BC runs/light_door_human_12797743/bc/flow.pt | baseline runs/light_door_human_12797743
+NVIDIA A100-PCIE-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "joint"
+  ],
+  "runs": [
+    {
+      "method": "joint",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -42.369731373192415,
+          "normalized_score": 0.11509997452732508
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": -41.082614423439864,
+          "normalized_score": 0.1581994665449635
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.60830888222125,
+          "normalized_score": 0.10711113602438004
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.59522850280602,
+          "normalized_score": 0.10754913640057173
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.25226635094601,
+          "normalized_score": 0.21948921349073625
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -38.68238594197605,
+          "normalized_score": 0.23857182765577475
+        }
+      }
+    },
+    {
+      "method": "joint",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -41.125269655503224,
+          "normalized_score": 0.15677114347441523
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": -42.85785281926046,
+          "normalized_score": 0.09875508343371295
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -40.954197744188676,
+          "normalized_score": 0.16249953705788953
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.71150057468178,
+          "normalized_score": 0.20411161958683235
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -40.18955408254066,
+          "normalized_score": 0.18810385638401775
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -40.15774071760056,
+          "normalized_score": 0.1891691363250158
+        }
+      }
+    },
+    {
+      "method": "joint",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -42.391535936969646,
+          "normalized_score": 0.11436984225562631
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": -41.080755344945366,
+          "normalized_score": 0.15826171833859357
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.25449652949285,
+          "normalized_score": 0.11895864737530379
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -42.216615505092825,
+          "normalized_score": 0.12022710468919638
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": -40.80745796649568,
+          "normalized_score": 0.16741316194532888
+        },
+        "reshaped": {
+          "success_rate": 0.0,
+          "mean_return": -39.922843558583196,
+          "normalized_score": 0.19703473721853307
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": -39.76932079756557,
+          "normalized_score": 0.20217549231019513
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "joint",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "joint",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "joint",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "joint",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "joint",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "joint",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": -45.80706024169922,
+    "max": 2940.578369140625
+  },
+  "baseline_run": "runs/light_door_human_12797743"
+}

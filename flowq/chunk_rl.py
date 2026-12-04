@@ -38,6 +38,7 @@ from .dsrl_runner import device_info, load_config, resolve_device, validate_conf
 from .dual import DualLearner
 from .env import Task
 from .flow import DTYPE, finite, fingerprint, generator_device, mlp, rk4, tensor
+from .joint_sde import JointSDEMixin, validate as validate_joint_sde
 from .rl import Critic
 from .runner import seed, write_json
 
@@ -54,6 +55,10 @@ def validate_config(cfg):
     if 'density' in cfg and d['flow_steps'] != cfg['density']['steps']:
         # flowq.chunk.evaluate decodes with density.steps; matching it keeps BC paired.
         raise ValueError('flow_steps must equal density.steps to reproduce chunked BC evaluations')
+    if d.get('joint_sde') is not None:
+        if d.get('dual') is not None:
+            raise ValueError('joint_sde and dual are exclusive')
+        validate_joint_sde(d['joint_sde'])
 
 
 def decode_chunk(flow, states, z, steps):
@@ -202,8 +207,24 @@ class ChunkDualLearner(DualLearner, ChunkDSRLLearner):
         self.init_correction_training()
 
 
+class ChunkJointSDELearner(JointSDEMixin, ChunkDSRLLearner):
+    """Stochastic joint generation policy (flowq/joint_sde.py) over the chunk's 6H arm dimensions; the
+    gripper keeps BC's head (sampled at execution, marginalized in the critic value as for DSRL)."""
+    def __init__(self, base, cfg):
+        ChunkDSRLLearner.__init__(self, base, cfg)
+        self.init_joint_sde(cfg)
+
+    def squash(self, y):
+        arm = torch.tanh(y)
+        if (arm.abs() >= 1).any():
+            raise FloatingPointError('Floating-point tanh saturation')
+        return arm
+
+
 def make_learner(base, cfg, demos=None):
     learner_cfg = dict(cfg['dsrl'], gamma=cfg['gamma'], boundary_epsilon=cfg.get('boundary_epsilon', 1e-3))
+    if cfg['dsrl'].get('joint_sde') is not None:
+        return ChunkJointSDELearner(base, learner_cfg)
     if cfg['dsrl'].get('dual') is not None:
         return ChunkDualLearner(base, learner_cfg, demos)
     return ChunkDSRLLearner(base, learner_cfg)
@@ -249,29 +270,43 @@ class ChunkReplay:
 def act(flow, learner, state, generator, steps, baseline=False):
     """One (H, 7) command chunk. The draw order (noise, then gripper) matches
     ChunkFlow.sample, so baseline=True on the BC flow, or a fresh learner, reproduces
-    flowq.chunk.evaluate exactly."""
+    flowq.chunk.evaluate exactly. joint_sde learners: baseline=(steer, correct) selects an ablation of the
+    stochastic chain; baseline=False is the full policy."""
     s = tensor(state)[None].to(flow.mean.device)
-    if baseline:
+    z = None
+    if isinstance(baseline, tuple) or (baseline is False and hasattr(learner, 'sde')):
+        stages = baseline if isinstance(baseline, tuple) else (True, True)
+        arm = learner.sample(s, learner.sde_steps(), *stages, generator=generator).reshape(flow.chunk, 6)
+    elif baseline:
         z = torch.randn(1, flow.dim, dtype=s.dtype, device=generator_device(generator, s.device),
                         generator=generator).to(s.device)
     else:
         z = learner.actor.sample(state_features(flow, s), generator=generator)
-    arm = decode_chunk(flow, s, z, steps).reshape(flow.chunk, 6)
+    if z is not None:
+        arm = decode_chunk(flow, s, z, steps).reshape(flow.chunk, 6)
     probs = torch.softmax(flow.gripper_logits(s), -1).flatten(0, 1)
     grip = torch.multinomial(probs.to(generator_device(generator, probs.device)), 1, generator=generator)-1
     plan = torch.cat([arm, grip.to(arm.device, arm.dtype)], -1)
-    return plan.cpu().numpy(), z[0].cpu().numpy()
+    return plan.cpu().numpy(), (None if z is None else z[0].cpu().numpy())
 
 
 def evaluate(cfg, base, learner, metadata, env_factory=Task):
     """Paired arms on the same seeds and base noise: bc (BC flow, prior noise), reshaped
-    (corrected flow, prior noise; dual only), dsrl (learner's flow, learned noise)."""
+    (corrected flow, prior noise; dual only), dsrl (learner's flow, learned noise). joint_sde: bc, bc_sde
+    (stochastic chain, prior noise, no correction), reshaped (prior noise, corrected chain), steer_only
+    (learned noise, uncorrected chain), dsrl (full policy)."""
     d, gamma = cfg['dsrl'], cfg['gamma']
     arms = [('bc', base, True)]
-    if learner.flow is not base:
-        arms.append(('reshaped', learner.flow, True))
-    arms.append(('dsrl', learner.flow, False))
-    modules = (base, learner.flow, learner.actor, learner.action_critic, learner.noise_critic, learner.target)
+    sde = hasattr(learner, 'sde')
+    if sde:
+        arms += [('bc_sde', base, (False, False)), ('reshaped', base, (False, True)),
+                 ('steer_only', base, (True, False)), ('dsrl', base, (True, True))]
+    else:
+        if learner.flow is not base:
+            arms.append(('reshaped', learner.flow, True))
+        arms.append(('dsrl', learner.flow, False))
+    modules = tuple(m for m in (base, learner.flow, learner.actor, learner.action_critic, learner.noise_critic,
+                                learner.target, learner.correction if sde else None) if m is not None)
     before, modes = [fingerprint(m) for m in modules], [m.training for m in modules]
     updates, np_state, result = learner.updates, np.random.get_state(), {}
     try:
@@ -445,7 +480,8 @@ def train(cfg, flow_path, out, env_factory=Task, device='cpu', demos=None):
     assert all(not p.requires_grad and p.grad is None for p in base.parameters())
     assert learner.updates == d['critic_warmup_updates']+d['pretrain_updates']+decisions*d['utd']
     save_checkpoint(out/'chunk_rl.pt', cfg, flow_path, base, learner, warmup_steps+online_steps)
-    report = dict(algorithm=('Chunk dual RL' if dual is not None else 'Chunk DSRL'), chunk=base.chunk,
+    report = dict(algorithm=('Chunk joint SDE' if d.get('joint_sde') is not None else
+                             'Chunk dual RL' if dual is not None else 'Chunk DSRL'), chunk=base.chunk,
         flow_sha256=sha256(flow_path), bc_ema=d.get('bc_ema', False), frozen_unchanged=True, config=cfg,
         flow_updates=getattr(learner, 'flow_updates', 0), warmup_env_steps=warmup_steps,
         online_env_steps=online_steps, online_decisions=decisions, training_env_steps=warmup_steps+online_steps,

@@ -1,9 +1,8 @@
 # Steering and Reshaping Frozen Flow-Matching Policies with Reinforcement Learning
 
 This report describes the methods we compare (behaviour cloning with a flow-matching policy, DSRL noise steering,
-and our dual RL method in two variants), the theory behind each, and the results of every run on robomimic
-(state and image observations), PushT, and D4RL tasks. Behaviour videos and filmstrips will be added in the
-"Behaviour media" section.
+and our Dual RL method), the theory behind each, and the results of every run on robomimic (state and image
+observations), PushT, and D4RL tasks. Side-by-side behaviour videos and filmstrips are described in Section 9.
 
 ## 1. Overview
 
@@ -12,25 +11,26 @@ policy **frozen** and improve it with reinforcement learning in two complementar
 
 1. **Noise steering (DSRL).** Learn *which noise* to feed the frozen flow. The flow is untouched, so every
    action stays something the BC policy can produce.
-2. **Flow reshaping (the "dual" part).** Learn a small, bounded *correction to the flow's velocity field*, so the
-   same noise produces a slightly better action.
+2. **Flow reshaping.** Learn a small, bounded *correction to the flow's velocity field*, so the same noise
+   produces a slightly better action.
 
-**Dual RL** does both at once and shares one critic between them. We study two versions of the correction:
-**dual** (correction trained on random-noise samples) and **dual_aware** (correction trained on the noise the
-steering policy actually uses). On the light tasks we also test **gated**, a variant that applies a correction
-only where both critics agree it helps.
+**Dual RL** does both at once and shares one critic between them. Its correction is trained on the actions the
+steering policy actually leads to (Section 5.3), so steering and reshaping improve the same executed policy.
+Appendix A reports an earlier version of Dual RL, whose correction was trained on random noise, and a gated
+variant tested on the light tasks.
 
 Main findings (details in Section 8):
 
-- RL on top of a frozen flow BC policy improves success on robomimic state tasks (+3 to +15 points over BC) and
-  strongly improves PointMaze and Adroit pen. It cannot create behaviour the BC policy never shows (Adroit door,
-  PushT).
-- Dual RL's most consistent effect is **faster task completion**: about 7 steps faster than DSRL on every robomimic
-  state task (in every training seed) and 7 to 22 steps faster on the image tasks.
-- Success-rate differences between dual RL and DSRL are task-dependent. dual_aware is the best method on PointMaze
-  medium and on image Can, and ties elsewhere.
-- On image observations the noise steering needs a much weaker KL restraint (β = 0.1) than on state
-  observations (β = 3), because the image BC policy's actions change little with its noise.
+- RL on top of a frozen flow BC policy improves it wherever the BC policy already succeeds some of the time:
+  robomimic state tasks (DSRL +6 to +12 points over BC, Dual +4 to +13), image Lift (+9 to +10), image Can (Dual
+  +4.5 at β = 0.1) and PointMaze (medium: normalized score 2 → 66 with DSRL, 78 with Dual). Where BC never or rarely
+  succeeds (Adroit door, PushT, image Square), no method helps.
+- Dual RL's most consistent effect is **faster task completion**: on average 6 to 13 steps faster than DSRL on
+  every robomimic state task (faster in every training seed) and 5 to 22 steps faster on the image tasks.
+- On success rate, Dual is not significantly worse than DSRL in any setting reported here, and it is better on
+  image Can (p = 0.035), PointMaze medium (p = 0.002) and robomimic Lift (p = 0.07).
+- On image observations the noise steering needs a much weaker KL restraint (β = 0.1) than the β = 3 used on
+  state observations, because the image BC policy's actions change little with its noise.
 
 ## 2. Base policy: flow-matching behaviour cloning
 
@@ -108,9 +108,9 @@ We use the **noise-aliasing** variant (DSRL-NA), which has three networks:
   $$ \max_\omega\; \mathbb E_{z \sim \pi_\omega(\cdot\mid s)}\Big[\min_i Q_{W,i}(s, z)\Big] - \beta\, \mathrm{KL}\big(\pi_\omega(\cdot\mid s)\,\|\,\mathcal N(0, I)\big). $$
 
 **The KL weight β controls how far steering may move the noise away from what the BC policy was trained with.**
-Values used: β = 3 on robomimic state and the "KL 3" image runs, β = 0.1 on the "KL 0.1" image runs, and
-β = 0.03 on PushT and D4RL. For the robomimic state gripper, critic values average over 8 sampled gripper
-sequences from the frozen gripper head.
+Values used: β = 3 on robomimic state, β = 3 and β = 0.1 on robomimic image (each table row names its β), and
+β = 0.03 on PushT and D4RL. For the robomimic state gripper, critic values average over 8 sampled gripper sequences from the frozen
+gripper head.
 
 ## 5. Dual RL: steering plus flow reshaping
 
@@ -127,18 +127,21 @@ policy and share the action critic.
 ### 5.2 Training the correction: critic-weighted flow matching
 
 Every 5 critic updates, for $S$ replay states (64 on robomimic, 32 on light tasks) we draw $M = 32$ candidate
-noises per state, decode them through the **frozen BC flow** to candidate actions $a_j = f_{\mathrm{BC}}(s, z_j)$,
-and weight them by the action critic within each state:
+noises per state **from the steering policy**, $z_j \sim \pi_\omega(\cdot \mid s)$, decode them through the
+**frozen BC flow** to candidate actions $a_j = f_{\mathrm{BC}}(s, z_j)$, and weight them by the action critic
+within each state:
 
 $$ w_j \propto \exp\!\big(Q_A(s, a_j)/\tau_s\big), \qquad \sum_j w_j = 1. $$
 
 The correction is then trained by weighted flow matching toward those candidates:
 
 $$ \mathcal L(\theta) = \sum_j w_j\, \mathbb E_{x_0, t}\,\big\| v(t, x_t^{(j)}, s) - (a_j - x_0) \big\|^2,
-\qquad x_t^{(j)} = (1-t)\,x_0 + t\,a_j . $$
+\qquad x_0 \sim \mathcal N(0, I),\quad x_t^{(j)} = (1-t)\,x_0 + t\,a_j . $$
 
-Its target distribution is the BC policy tilted toward high value, $\pi_{\mathrm{BC}}(a\mid s)\,\exp(Q_A(s,a)/\tau)$.
-Candidates always come from the frozen BC flow, so repeated updates do not compound on each other.
+Its target distribution is the steered BC policy tilted toward high value,
+$\pi_{\mathrm{steer}}(a\mid s)\,\exp(Q_A(s,a)/\tau)$, where $\pi_{\mathrm{steer}}$ is the distribution of
+$f_{\mathrm{BC}}(s, z)$ with $z \sim \pi_\omega(\cdot\mid s)$. Candidates always come from the frozen BC flow, so
+repeated updates do not compound on each other.
 
 **Per-state weight cap.** A noisy critic can make the weights collapse onto one lucky candidate. Each state's
 temperature $\tau_s$ is chosen by bisection as the sharpest one that keeps the weights within a KL budget of
@@ -147,27 +150,16 @@ $$ \mathrm{KL}(w \,\|\, \mathrm{uniform}) = \log M - H(w) \le c, \qquad c = 1 \t
 with $c$ ramped from 0 over the first 4000 correction updates (1000 on light tasks). The cap limits the
 candidate weighting, not the fitted policy directly.
 
-### 5.3 dual vs dual_aware: which candidates the correction learns from
+### 5.3 Why the candidates come from the steering policy
 
-- **dual**: candidate noise $z_j \sim \mathcal N(0, I)$. The correction improves the actions BC would take with
-  random noise.
-- **dual_aware**: candidate noise $z_j \sim \pi_\omega(\cdot \mid s)$, the noise the steering policy actually uses.
-  The correction then improves the actions that are executed.
+The correction reshapes the flow that steering feeds its noise into. If it were trained on random-noise
+candidates, it would improve actions for noise that steering does not use, while still changing what the steered
+noise decodes to, so the two learners would partly undo each other. Drawing the candidates from
+$\pi_\omega$ makes the correction improve the region of action space the executed policy actually visits. An
+earlier version of Dual RL used random-noise candidates; its results and a direct comparison with Dual are in
+Appendix A.1.
 
-Why this matters: in dual, the correction reshapes the flow that steering depends on, while optimizing for noise
-that steering does not use. The steering policy's learned noise then keeps producing different actions as the
-flow changes, so the two learners partly undo each other. On robomimic Can (state), steering added 11.5 points on
-top of BC (DSRL 0.725 vs BC 0.610) but only 0.5 points on top of dual's corrected flow (dual 0.765 vs its
-correction alone 0.760). dual_aware aligns the correction with the executed actions.
-
-### 5.4 Gated correction (light tasks only)
-
-Gated keeps DSRL exactly as is (its noise critic only sees the BC flow) and adds an action-space correction
-$a' = \mathrm{clip}\big(a + 0.2\tanh(r_\psi(s, a)), -1, 1\big)$ to DSRL's action $a$, executed only if both critics
-agree it is better: $\min_i Q_i(s, a') > \max_i Q_i(s, a)$. In practice the gate opened on 0.6 to 11 % of
-decisions (25 to 30 % on PushT), so gated behaved almost exactly like DSRL.
-
-### 5.5 Hyperparameters
+### 5.4 Hyperparameters
 
 | | Robomimic state | Robomimic image | PushT / D4RL |
 |---|---|---|---|
@@ -187,33 +179,36 @@ starts) with fixed per-episode noise seeds. In every evaluation the frozen BC po
 same starts and noise, so every comparison is **paired**: the same start for every method. We report success
 rate pooled over 3 training seeds (600 robomimic episodes or 150 light-task episodes per method), steps per
 successful episode, and paired comparisons: the number of starts only one method solves, with a two-sided
-sign test, and the mean step difference on starts both solve.
+sign test, and the mean step difference on starts both solve (light tasks: the mean return difference, since
+their episodes run to the time limit).
 
 ## 7. Results
 
-"Correction only" is a dual method's corrected flow run with random noise and no steering. **Pending** cells are
-runs still in progress. Full numbers, including per-seed successes and the source run of every value, are in
-`tables/results.csv` and `tables/paired_comparisons.csv` (regenerate from the repo root with `python3 final_results/scripts/build_results.py`).
+"Dual, correction only" is Dual's corrected flow run with random noise and no steering. Bold marks the best of
+BC, DSRL and Dual in each row. Full numbers, including per-seed successes and the source run of every value, are in
+`tables/results.csv` and `tables/paired_comparisons.csv`; `tables/results_tables.md` has every table and paired
+comparison (regenerate from the repo root with `python3 final_results/scripts/build_results.py`).
 
-### 7.1 Robomimic, state observations (success rate, 600 episodes per method; β = 3)
+### 7.1 Robomimic, state observations (success rate, 600 episodes per method)
 
-| Task | BC | DSRL | Dual | Dual, correction only | dual_aware | dual_aware, correction only |
-|---|---|---|---|---|---|---|
-| Can | 0.610 | 0.725 | **0.765** | 0.760 | pending | pending |
-| Lift | 0.495 | **0.577** | 0.525 | 0.495 | pending | pending |
-| Square | 0.735 | **0.797** | 0.777 | 0.752 | pending | pending |
+| Task (KL weight) | BC | DSRL | Dual | Dual, correction only |
+|---|---|---|---|---|
+| Can (β = 3) | 0.610 | **0.725** | 0.707 | 0.720 |
+| Lift (β = 3) | 0.495 | 0.577 | **0.622** | 0.593 |
+| Square (β = 3) | 0.735 | **0.797** | 0.777 | 0.750 |
 
 ### 7.2 Robomimic, image observations (success rate, 600 episodes per method)
 
-| Task (KL weight) | BC | DSRL | dual_aware | dual_aware, correction only |
+| Task (KL weight) | BC | DSRL | Dual | Dual, correction only |
 |---|---|---|---|---|
 | Can (β = 3) | 0.745 | 0.743 | 0.752 | 0.768 |
 | Can (β = 0.1) | 0.740 | 0.750 | **0.785** | 0.792 |
 | Square (β = 3) | 0.360 | 0.353 | 0.355 | 0.340 |
-| Square (β = 0.1) | pending | pending | pending | pending |
-| Lift (β = 0.1) | pending | pending | pending | pending |
+| Square (β = 0.1) | 0.400 | 0.360 | 0.390 | 0.350 |
+| Lift (β = 0.1) | 0.867 | 0.960 | **0.970** | 0.962 |
 
-Each row is one job, so its BC value is that job's own re-evaluation of the same BC policy.
+Each row is one job, so its BC value is that job's own re-evaluation of the same BC policy (image Square's BC
+gives 0.36 on A30 and 0.40 on A100 GPUs; compare within a row).
 
 ### 7.3 PushT and D4RL (150 episodes per method; β = 0.03)
 
@@ -221,75 +216,104 @@ PushT and PointMaze U-Maze report mean return (no PushT run reaches the 95 % cov
 every PointMaze U-Maze run always reaches the goal, and the return counts steps spent at the goal). The others
 report D4RL normalized score, with success rate in parentheses.
 
-| Task | BC | DSRL | Dual | Dual, correction only | dual_aware | dual_aware, correction only | Gated |
-|---|---|---|---|---|---|---|---|
-| PushT (return) | 35.9 | 31.8 | 28.7 | **41.5** | 30.5 | 30.7 | 36.7 |
-| PointMaze U-Maze (return) | 105.3 | 161.8 | **179.6** | 112.2 | 178.8 | 115.9 | 159.3 |
-| PointMaze medium | 2.0 (0.600) | 65.6 (0.567) | 62.0 (0.500) | 5.6 (0.667) | **77.6 (0.700)** | 8.1 (0.827) | 63.2 (0.560) |
-| Adroit pen | 36.1 (0.580) | 38.8 (0.640) | 40.7 (0.653) | 34.1 (0.667) | **43.2** (0.593) | 40.5 (0.740) | 39.7 (0.600) |
-| Adroit door | 0.2 (0.000) | 0.1 (0.000) | 0.2 (0.000) | 0.2 (0.000) | 0.2 (0.000) | 0.2 (0.000) | 0.1 (0.000) |
+| Task | BC | DSRL | Dual | Dual, correction only |
+|---|---|---|---|---|
+| PushT (return) | **35.9** | 31.8 | 30.5 | 30.7 |
+| PointMaze U-Maze (return) | 105.3 | 161.8 | **178.8** | 115.9 |
+| PointMaze medium | 2.0 (0.600) | 65.6 (0.567) | **77.6 (0.700)** | 8.1 (0.827) |
+| Adroit pen | 36.1 (0.580) | 38.8 (0.640) | **43.2** (0.593) | 40.5 (0.740) |
+| Adroit door | 0.2 (0.000) | 0.1 (0.000) | 0.2 (0.000) | 0.2 (0.000) |
 
 ### 7.4 Speed: steps per successful episode (robomimic)
 
-| Task | BC | DSRL | Dual | dual_aware |
-|---|---|---|---|---|
-| Can, state | 119 | 117 | **110** | pending |
-| Lift, state | 57 | 51 | **43** | pending |
-| Square, state | 168 | 155 | **146** | pending |
-| Can, image (β = 3) | 164 | 165 | not run | **157** |
-| Can, image (β = 0.1) | 166 | 156 | not run | **152** |
-| Square, image (β = 3) | 225 | 229 | not run | **208** |
-| Square, image (β = 0.1) | pending | pending | not run | pending |
-| Lift, image (β = 0.1) | pending | pending | not run | pending |
+| Task | BC | DSRL | Dual |
+|---|---|---|---|
+| Can, state (β = 3) | 119 | 117 | **111** |
+| Lift, state (β = 3) | 57 | 51 | **44** |
+| Square, state (β = 3) | 168 | 155 | **142** |
+| Can, image (β = 3) | 164 | 165 | **157** |
+| Can, image (β = 0.1) | 164 | 156 | **152** |
+| Square, image (β = 3) | 225 | 229 | **208** |
+| Square, image (β = 0.1) | 234 | 218 | **211** |
+| Lift, image (β = 0.1) | 65 | 44 | **40** |
 
 ### 7.5 Paired comparisons on the same held-out starts
 
-| Domain | Task | Comparison | Starts only first solves / only second solves | p (sign test) | Steps on starts both solve (first − second) |
+| Domain | Task | Comparison | Starts only first solves / only second solves | p (sign test) | Difference on starts both solve (first − second) |
 |---|---|---|---|---|---|
-| Robomimic state | Can | Dual vs DSRL | 89 / 65 | 0.063 | −7.0 ± 0.6 |
-| Robomimic state | Lift | Dual vs DSRL | 78 / 109 | 0.028 | −7.1 ± 1.3 |
-| Robomimic state | Square | Dual vs DSRL | 58 / 70 | 0.331 | −6.8 ± 2.6 |
-| Robomimic state | Can | DSRL vs BC | 89 / 20 | < 0.001 | −1.6 ± 0.6 |
-| Robomimic state | Lift | DSRL vs BC | 71 / 22 | < 0.001 | −3.7 ± 1.3 |
-| Robomimic state | Square | DSRL vs BC | 72 / 35 | < 0.001 | −12.9 ± 3.2 |
-| Robomimic image | Can (β = 0.1) | dual_aware vs DSRL | 56 / 35 | 0.035 | −7.0 ± 1.4 |
-| Robomimic image | Can (β = 0.1) | dual_aware vs BC | 69 / 42 | 0.013 | −16.8 ± 1.7 |
-| Robomimic image | Can (β = 3) | dual_aware vs DSRL | 42 / 37 | 0.653 | −11.9 ± 1.7 |
-| Robomimic image | Square (β = 3) | dual_aware vs DSRL | 58 / 57 | 1.000 | −21.9 ± 4.3 |
-| PointMaze medium | | dual_aware vs DSRL | 30 / 10 | 0.002 | return +41.2 |
-| PointMaze U-Maze | | Dual vs DSRL | (all succeed) | | return +17.9 (better in 120 of 150 episodes) |
-| Adroit pen | | dual_aware vs DSRL | 14 / 21 | 0.311 | return +381 |
+| Robomimic state | Can (β = 3) | Dual vs DSRL | 70 / 81 | 0.416 | −6.1 ± 0.7 steps |
+| Robomimic state | Lift (β = 3) | Dual vs DSRL | 118 / 91 | 0.072 | −6.3 ± 1.1 steps |
+| Robomimic state | Square (β = 3) | Dual vs DSRL | 59 / 71 | 0.335 | −12.7 ± 2.6 steps |
+| Robomimic state | Can (β = 3) | DSRL vs BC | 89 / 20 | < 0.001 | −1.6 ± 0.6 steps |
+| Robomimic state | Lift (β = 3) | DSRL vs BC | 71 / 22 | < 0.001 | −3.7 ± 1.3 steps |
+| Robomimic state | Square (β = 3) | DSRL vs BC | 72 / 35 | < 0.001 | −12.9 ± 3.2 steps |
+| Robomimic state | Can (β = 3) | Dual vs BC | 124 / 66 | < 0.001 | −6.9 ± 0.8 steps |
+| Robomimic state | Lift (β = 3) | Dual vs BC | 143 / 67 | < 0.001 | −12.7 ± 2.5 steps |
+| Robomimic state | Square (β = 3) | Dual vs BC | 89 / 64 | 0.052 | −23.2 ± 3.5 steps |
+| Robomimic image | Can (β = 0.1) | Dual vs DSRL | 56 / 35 | 0.035 | −7.0 ± 1.4 steps |
+| Robomimic image | Can (β = 0.1) | Dual vs BC | 69 / 42 | 0.013 | −16.8 ± 1.7 steps |
+| Robomimic image | Can (β = 3) | Dual vs DSRL | 42 / 37 | 0.653 | −11.9 ± 1.7 steps |
+| Robomimic image | Square (β = 0.1) | Dual vs DSRL | 68 / 50 | 0.117 | −7.4 ± 4.5 steps |
+| Robomimic image | Square (β = 0.1) | DSRL vs BC | 46 / 70 | 0.032 | −21.8 ± 4.5 steps |
+| Robomimic image | Square (β = 3) | Dual vs DSRL | 58 / 57 | 1.000 | −21.9 ± 4.3 steps |
+| Robomimic image | Lift (β = 0.1) | Dual vs DSRL | 15 / 9 | 0.307 | −4.9 ± 0.5 steps |
+| Robomimic image | Lift (β = 0.1) | Dual vs BC | 79 / 17 | < 0.001 | −26.9 ± 1.3 steps |
+| Light | PointMaze medium | Dual vs DSRL | 30 / 10 | 0.002 | return +41.2 ± 15.4 (all episodes) |
+| Light | PointMaze U-Maze | Dual vs DSRL | (all succeed) | | return +17.1 ± 1.3 (all episodes) |
+| Light | Adroit pen | Dual vs DSRL | 14 / 21 | 0.311 | return +381 ± 431 (all episodes) |
+
+`tables/results_tables.md` also compares Dual's correction alone with full Dual in every setting.
 
 ## 8. Discussion
 
 **RL on a frozen flow policy works where the BC policy has something to work with.** On robomimic state tasks
-both RL methods beat BC (DSRL by 6 to 12 points, dual by 3 to 16); on PointMaze they turn a BC policy that reaches
-the goal late into one that reaches it quickly (PointMaze medium normalized score: BC 2, RL methods 62 to 78).
-Where BC never succeeds (Adroit door, PushT), neither steering nor reshaping can find success.
+both RL methods beat BC (DSRL by 6 to 12 points, Dual by 4 to 13); on image Lift both add about 10 points; on
+PointMaze they turn a BC policy that reaches the goal late into one that reaches it quickly (PointMaze medium
+normalized score: BC 2, DSRL 66, Dual 78). Where BC never succeeds (Adroit door, PushT), neither steering nor
+reshaping can find success, and on image Square, whose BC policy succeeds only about 36 to 40 % of the time, no
+method improved it.
 
-**Dual RL's consistent benefit is speed.** Across all three robomimic state tasks the corrected flow finishes about
-7 steps sooner than DSRL in every seed, and on images dual_aware is 7 to 22 steps faster. The correction alone
-already gives most of this speed-up (8 to 13 steps faster than BC on state tasks), so it comes from reshaping the
-action distribution rather than from choosing noise.
+**Dual RL's consistent benefit is speed.** On all three robomimic state tasks Dual finishes on average 6 to 13
+steps sooner than DSRL on starts both solve, and it is faster in every training seed (2 to 15 steps per seed); on
+images it is 5 to 22 steps faster. The correction alone is within 6 steps of the full method on the state tasks,
+so the speed-up comes from reshaping the action distribution rather than from choosing noise.
 
-**Success rate depends on the task.** Dual beats DSRL on robomimic Can, loses on Lift and ties on Square.
-dual_aware fixes the interference between steering and correction where it matters: it is the best method on
-PointMaze medium (30 vs 10 starts over DSRL, p = 0.002) and on image Can (0.785 vs DSRL 0.750, p = 0.035).
+**On success rate, Dual matches or beats DSRL.** Dual is significantly better than DSRL on image Can at β = 0.1
+(56 vs 35 starts, p = 0.035) and on PointMaze medium (30 vs 10, p = 0.002), and better on robomimic Lift (118 vs
+91, p = 0.07). In the other settings reported here the two tie.
 
 **Images need a weaker KL restraint.** The image BC policy's actions change little with its noise (about 0.03 on a
 −1 to 1 scale). With β = 3 the noise policy stayed at the prior: steered actions differed from BC's by about
-0.0001, and DSRL performed exactly like BC. With β = 0.1 the noise moves and dual_aware improves image Can by
-about 4 points over BC on the same starts (69 vs 42 starts, p = 0.013) while finishing 17 steps sooner. Image Square's BC policy succeeds only about 36 to 40
-% of the time, and no method improved it.
+0.0001, and DSRL performed exactly like BC. With β = 0.1 the noise moves and Dual improves image Can by about 4
+points over BC on the same starts (69 vs 42 starts, p = 0.013) while finishing 17 steps sooner.
 
-**Failure modes (image Can).** About half of the remaining failures are grasp failures (the can is never lifted),
-and no method fixes them; the corrected flow's speed-up comes from grasping earlier (the can is first lifted 7 to
-9 steps sooner than with BC).
+**Failure modes (image Can, β = 3).** About half of the remaining failures are grasp failures (the can is never
+lifted), and no method fixes them; the corrected flow's speed-up comes from grasping earlier (the can is first
+lifted 7 to 9 steps sooner than with BC).
 
 ## 9. Behaviour media
 
-*To be added: side-by-side videos and filmstrips of every method on identical held-out starts
-(`media/videos/<task>/`, `media/images/<task>/`).*
+The videos illustrate Dual's speed. `final_results/scripts/render_media.sh` replays the seed-0 policy of BC, DSRL
+and Dual on the same held-out starts, chosen from the held-out records as follows: every method solved the start,
+and Dual finished sooner than both others. Starts are ranked by how many steps sooner Dual finished than the faster
+of BC and DSRL. On the light tasks every episode runs to the time limit, so starts are ranked by how much higher
+Dual's return was; on PointMaze a higher return means reaching the goal sooner. Each video is a fresh replay with
+the evaluation's own noise seed, and a start is used only if, in the replay itself, every method succeeds and Dual
+finishes first; each task shows the first three such starts in the ranking, and labels give the replay's own
+numbers. 65 of the 81 replays shown reproduce the held-out episode exactly; the other 16 (state Square, image Can,
+image Lift) differ from it in step count.
+These are selected best cases for Dual, not typical episodes: the averages are in Section 7.4. PushT and Adroit
+door have no media, because no method succeeds on them.
+
+Robomimic state shows the β = 3 runs, image tasks the β = 0.1 runs. Files:
+
+- `media/videos/<domain>_<task>/start<seed>_<method>.mp4`: one video per method and start;
+- `media/videos/<domain>_<task>/start<seed>_side_by_side.mp4`: all methods side by side (a finished episode holds
+  its last frame);
+- `media/images/<domain>_<task>/start<seed>_filmstrip.png`: six frames per method across the episode.
+
+Every panel is labelled with the method, its steps (light tasks: return) and the start. `media/` is not in git;
+regenerate it with the script.
 
 ## 10. Reproduction
 
@@ -299,9 +323,11 @@ All commands run from the repository root. The Slurm scripts carry this cluster'
 or regenerated with the commands below. Each run directory keeps its full `config.json`, so every number in
 `tables/results.csv` can be traced to the exact settings that produced it.
 
-**Code.** `flowq/dsrl.py` (noise steering), `flowq/dual.py` (dual RL; `candidates: prior` = dual,
-`candidates: actor` = dual_aware), `flowq/chunk_rl.py` (robomimic state), `flowq/img_rl.py` (robomimic image),
-`flowq/light_rl.py` (PushT and D4RL). Configs: `configs/`.
+**Code.** `flowq/dsrl.py` (noise steering), `flowq/dual.py` (Dual RL), `flowq/chunk_rl.py` (robomimic state),
+`flowq/img_rl.py` (robomimic image), `flowq/light_rl.py` (PushT and D4RL). Configs: `configs/`. **Naming in code
+and configs:** Dual RL is the method `dual_aware` (config `dual.candidates: actor`; config files
+`*_dual_aware*` and `*_dual_awaresucc*`); the earlier version of Appendix A is the method `dual`
+(`candidates: prior`; config files `*_dual_klcapsucc*`, and the light-task method `dual`).
 
 **Environments.** robomimic state: `.conda/envs/cs593-gpu`; robomimic image: `.conda/envs/cs593-img` (the scripts
 add `shims/` to `PYTHONPATH`, a `mujoco_py` stand-in for robomimic 0.3.0's import); PushT and D4RL: `.venv-light`
@@ -327,32 +353,76 @@ writes `comparison.json`. Output: `runs/<script>_<job id>[_task]/`.
 
 | Table rows | Command | Source job |
 |---|---|---|
-| State Can: BC, DSRL, Dual | `TASK=can FLOW=runs/chunk_bc/can_stage1_h1/flow.pt DSRL_TAG=succ20k DUAL_TAG=klcapsucc20k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12711426` |
-| State Lift: BC, DSRL, Dual | `TASK=lift FLOW=runs/chunk_bc/lift_stage1_h1/flow.pt DSRL_TAG=succ20k DUAL_TAG=klcapsucc20k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12764882` |
-| State Square: BC, DSRL, Dual | `TASK=square FLOW=runs/chunk_bc/h4_wide/flow_50000.pt DSRL_TAG=succ40k DUAL_TAG=klcapsucc40k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12726860` |
-| State Can: dual_aware | `TASK=can FLOW=runs/chunk_bc/can_stage1_h1/flow.pt DSRL_TAG=succ20kmc DUAL_TAG=awaresucc20k DSRL_SEEDS="" REUSE_DSRL=runs/chunk_rl_12711426 REUSE_DSRL_SEEDS="0 1 2" sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12829103` |
-| State Lift: dual_aware | as above with `TASK=lift`, the Lift flow, `REUSE_DSRL=runs/chunk_rl_12764882` | `chunk_rl_12829104` |
-| State Square: dual_aware | `TASK=square`, the Square flow, `DSRL_TAG=succ40kmc DUAL_TAG=awaresucc40k REUSE_DSRL=runs/chunk_rl_12726860` | `chunk_rl_12829105` |
+| State Can β = 3: BC, DSRL (and the earlier dual, Appendix A) | `TASK=can FLOW=runs/chunk_bc/can_stage1_h1/flow.pt DSRL_TAG=succ20k DUAL_TAG=klcapsucc20k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12711426` |
+| State Lift β = 3: BC, DSRL (and the earlier dual) | `TASK=lift FLOW=runs/chunk_bc/lift_stage1_h1/flow.pt DSRL_TAG=succ20k DUAL_TAG=klcapsucc20k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12764882` |
+| State Square β = 3: BC, DSRL (and the earlier dual) | `TASK=square FLOW=runs/chunk_bc/h4_wide/flow_50000.pt DSRL_TAG=succ40k DUAL_TAG=klcapsucc40k sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12726860` |
+| State Can β = 3: Dual | `TASK=can FLOW=runs/chunk_bc/can_stage1_h1/flow.pt DSRL_TAG=succ20kmc DUAL_TAG=awaresucc20k DSRL_SEEDS="" REUSE_DSRL=runs/chunk_rl_12711426 REUSE_DSRL_SEEDS="0 1 2" sbatch scripts/submit_chunk_rl.sh` | `chunk_rl_12829103` |
+| State Lift β = 3: Dual | as above with `TASK=lift`, the Lift flow, `REUSE_DSRL=runs/chunk_rl_12764882` | `chunk_rl_12829104` |
+| State Square β = 3: Dual | `TASK=square`, the Square flow, `DSRL_TAG=succ40kmc DUAL_TAG=awaresucc40k REUSE_DSRL=runs/chunk_rl_12726860` | `chunk_rl_12829105` |
 | Image Can, β = 3 | `TASK=can METHODS="dsrl dual_aware" sbatch scripts/submit_img_rl.sh` | `img_rl_12803904_can` |
 | Image Can, β = 0.1 | `TASK=can METHODS="dsrl_kl01 dual_aware_kl01" sbatch scripts/submit_img_rl.sh` | `img_rl_12813854_can` |
 | Image Square, β = 3 | `TASK=square METHODS="dsrl dual_aware" sbatch scripts/submit_img_rl.sh` (our job reused the DSRL runs of `img_rl_12793598_square` via `REUSE_DSRL`) | `img_rl_12803905_square` |
 | Image Square, β = 0.1 | `TASK=square METHODS="dsrl_kl01 dual_aware_kl01" sbatch scripts/submit_img_rl.sh` | `img_rl_12829315_square` |
 | Image Lift, β = 0.1 | `TASK=lift METHODS="dsrl_kl01 dual_aware_kl01" sbatch scripts/submit_img_rl.sh` | `img_rl_12829207_lift` |
-| Light: BC, DSRL, Dual | `sbatch --export=ALL,TASK=<task> scripts/submit_light.sh` | `light_<task>_<base job>` |
-| Light: Gated | `METHODS=gated FLOW=runs/light_<task>_<base job>/bc/flow.pt BASELINE_RUN=runs/light_<task>_<base job> TASK=<task> sbatch scripts/submit_light.sh` | `light_<task>_<gated job>` |
-| Light: dual_aware | as Gated with `METHODS=dual_aware` | `light_<task>_<dual_aware job>` |
+| Light: BC, DSRL (and the earlier dual) | `sbatch --export=ALL,TASK=<task> scripts/submit_light.sh` | `light_<task>_<base job>` |
+| Light: Dual | `METHODS=dual_aware FLOW=runs/light_<task>_<base job>/bc/flow.pt BASELINE_RUN=runs/light_<task>_<base job> TASK=<task> sbatch scripts/submit_light.sh` | `light_<task>_<Dual job>` |
+| Light: Gated (Appendix A) | as Dual with `METHODS=gated` | `light_<task>_<gated job>` |
 
 `<task>` is one of `pusht`, `pointmaze`, `pointmaze_medium`, `pen_human`, `door_human`; the job ids per task are
 in `LIGHT_JOBS` in `final_results/scripts/build_results.py`. The `*mc` DSRL configs differ from the plain ones only
 in recording `gripper_expectation: monte_carlo`, the estimator the reused DSRL runs were trained with, so the reuse
-check accepts them.
+check accepts them. The image `*_kl01` configs differ from their β = 3 counterparts (Can, Square) only in `kl_beta`.
 
 ### 10.3 Tables, media and analysis
 
 * Tables: `python3 final_results/scripts/build_results.py` (reads `runs/`, writes `final_results/tables/`).
-* Behaviour media: `sbatch final_results/scripts/render_media.sh` (one GPU; videos and filmstrips of every method on
-  identical held-out starts in `final_results/media/`, which is not in git because of its size; rebuilds the tables
-  at the end).
+* Behaviour media: `sbatch final_results/scripts/render_media.sh` (one GPU; Section 9; rebuilds the tables at the
+  end).
 * Image action analysis (Section 8): on a GPU node with `MUJOCO_GL=egl`,
   `.conda/envs/cs593-img/bin/python final_results/scripts/img_action_analysis.py runs/img_rl_12803904_can out.json`;
-  our output summary is `final_results/analysis/img_can_actions.log`.
+  our output summary is `final_results/analysis/img_can_actions.log` (in that log, `dual_aware` is Dual).
+
+## Appendix A. Other variants
+
+### A.1 Earlier version of Dual RL: correction trained on random noise
+
+Our first version of Dual RL drew the correction's candidate noise from the prior, $z_j \sim \mathcal N(0, I)$,
+instead of from the steering policy (everything else as in Section 5). It reshapes the flow that steering feeds its
+noise into while optimizing actions for noise steering does not use, so the two learners can partly undo each other.
+On robomimic Can, for example, steering added 11.5 points on top of BC (DSRL 0.725 vs BC 0.610) but only 0.5 points
+on top of this version's corrected flow (0.765 vs its correction alone, 0.760). Can alone does not separate the two
+versions, though: Dual's corrected flow shows the same pattern there (0.707 with steering, 0.720 without, at β = 3).
+The direct comparisons below favour Dual on Lift and PointMaze medium and the earlier version on Can. Section 5.2's
+steering-policy candidates replaced it.
+
+Robomimic state (β = 3), success rate (steps per success):
+
+| Task | BC | DSRL | Earlier dual | Earlier dual, correction only | Dual |
+|---|---|---|---|---|---|
+| Can | 0.610 (119) | 0.725 (117) | **0.765** (110) | 0.760 | 0.707 (111) |
+| Lift | 0.495 (57) | 0.577 (51) | 0.525 (43) | 0.495 | **0.622** (44) |
+| Square | 0.735 (168) | **0.797** (155) | 0.777 (146) | 0.752 | 0.777 (142) |
+
+PushT and D4RL (β = 0.03; return for PushT and U-Maze, otherwise normalized score with success rate):
+
+| Task | BC | DSRL | Earlier dual | Earlier dual, correction only | Dual |
+|---|---|---|---|---|---|
+| PushT | 35.9 | 31.8 | 28.7 | **41.5** | 30.5 |
+| PointMaze U-Maze | 105.3 | 161.8 | **179.6** | 112.2 | 178.8 |
+| PointMaze medium | 2.0 (0.600) | 65.6 (0.567) | 62.0 (0.500) | 5.6 (0.667) | **77.6 (0.700)** |
+| Adroit pen | 36.1 (0.580) | 38.8 (0.640) | 40.7 (0.653) | 34.1 (0.667) | **43.2** (0.593) |
+| Adroit door | 0.2 (0.000) | 0.1 (0.000) | 0.2 (0.000) | 0.2 (0.000) | 0.2 (0.000) |
+
+Paired on the same starts (starts only the first solves / only the second, sign test): Dual vs the earlier
+version is clearly better on robomimic Lift (121 / 63, p < 0.001) and PointMaze medium (31 / 1, p < 0.001), ties on
+Square (82 / 82) and Adroit pen (9 / 18, p = 0.12), and is worse on robomimic Can (58 / 93, p = 0.005). The earlier
+version itself beat DSRL on Can (89 / 65, p = 0.06) but lost to it on Lift (78 / 109, p = 0.03).
+
+### A.2 Gated correction (light tasks only)
+
+Gated keeps DSRL exactly as is (its noise critic only sees the BC flow) and adds an action-space correction
+$a' = \mathrm{clip}\big(a + 0.2\tanh(r_\psi(s, a)), -1, 1\big)$ to DSRL's action $a$, executed only if both critics
+agree it is better: $\min_i Q_i(s, a') > \max_i Q_i(s, a)$. In practice the gate opened on 0.6 to 11 % of
+decisions (25 to 30 % on PushT), so Gated behaved almost exactly like DSRL: PushT 36.7, PointMaze U-Maze 159.3,
+PointMaze medium 63.2 (0.560), Adroit pen 39.7 (0.600), Adroit door 0.1; its success rate never differed
+significantly from DSRL's.

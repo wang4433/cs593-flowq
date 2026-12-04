@@ -1,0 +1,6 @@
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-04 03:47:32 unit tests
+Ran 41 tests in 63.790s
+
+OK
+== 2026-12-04 03:48:43 train (lift on cuda, BC runs/chunk_bc/lift_stage1_h1/flow.pt): dsrl seeds [] (lift_chunk_dsrl_succ20kmc.json), dual seeds [] (lift_chunk_dual_awaresucc20k.json), 5 threads per run on 16 CPUs

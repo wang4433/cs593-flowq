@@ -1,0 +1,88 @@
+== 2026-12-03 18:52:15 state
+FAILED robomimic_state can:
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 118, in run_domain
+    frames, success, steps, ret = play(start)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 146, in play
+    frames = [render()]
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 140, in render
+    return fit(env.env.sim.render(width=SIZE, height=SIZE, camera_name='agentview')[::-1])
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-gpu/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 1126, in render
+    assert self._render_context_offscreen is not None
+AssertionError
+
+FAILED robomimic_state lift:
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 118, in run_domain
+    frames, success, steps, ret = play(start)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 146, in play
+    frames = [render()]
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 140, in render
+    return fit(env.env.sim.render(width=SIZE, height=SIZE, camera_name='agentview')[::-1])
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-gpu/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 1126, in render
+    assert self._render_context_offscreen is not None
+AssertionError
+
+FAILED robomimic_state square:
+Traceback (most recent call last):
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 118, in run_domain
+    frames, success, steps, ret = play(start)
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 146, in play
+    frames = [render()]
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/scripts/render_media.py", line 140, in render
+    return fit(env.env.sim.render(width=SIZE, height=SIZE, camera_name='agentview')[::-1])
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-gpu/lib/python3.10/site-packages/robosuite/utils/binding_utils.py", line 1126, in render
+    assert self._render_context_offscreen is not None
+AssertionError
+
+== 2026-12-03 18:54:41 image
+Created environment with name PickPlaceCan
+Action size is 7
+Created environment with name PickPlaceCan
+Action size is 7
+Created environment with name PickPlaceCan
+Action size is 7
+  robomimic_image_can start 60000: BC ok/160, DSRL ok/119, dual_aware fail/300
+  robomimic_image_can start 60001: BC ok/105, DSRL ok/101, dual_aware ok/107
+  robomimic_image_can start 60002: BC ok/128, DSRL ok/131, dual_aware ok/141 (!)
+  robomimic_image_can start 60013: BC fail/300, DSRL ok/199, dual_aware ok/155
+Created environment with name NutAssemblySquare
+Action size is 7
+Created environment with name NutAssemblySquare
+Action size is 7
+Created environment with name NutAssemblySquare
+Action size is 7
+  robomimic_image_square start 60000: BC ok/197, DSRL ok/207, dual_aware ok/179
+  robomimic_image_square start 60001: BC ok/229, DSRL fail/400, dual_aware fail/400
+  robomimic_image_square start 60002: BC fail/400, DSRL fail/400, dual_aware fail/400
+  robomimic_image_square start 60005: BC ok/187, DSRL fail/400, dual_aware fail/400
+Created environment with name Lift
+Action size is 7
+Created environment with name Lift
+Action size is 7
+Created environment with name Lift
+Action size is 7
+  robomimic_image_lift start 60000: BC ok/76 (!), DSRL fail/300, dual_aware ok/40 (!)
+  robomimic_image_lift start 60001: BC ok/38, DSRL ok/38, dual_aware ok/33
+  robomimic_image_lift start 60002: BC ok/42, DSRL ok/39, dual_aware ok/35
+  robomimic_image_lift start 60007: BC ok/53, DSRL ok/38, dual_aware fail/300
+== 2026-12-03 19:00:14 light
+  light_pusht start 60000: BC fail/300, DSRL fail/300, Dual fail/300, dual_aware fail/300, Gated fail/300
+  light_pusht start 60001: BC fail/300, DSRL fail/300, Dual fail/300, dual_aware fail/300, Gated fail/300
+  light_pusht start 60002: BC fail/300, DSRL fail/300, Dual fail/300, dual_aware fail/300, Gated fail/300
+  light_pointmaze start 60000: BC ok/300, DSRL ok/300, Dual ok/300, dual_aware ok/300, Gated ok/300
+  light_pointmaze start 60001: BC ok/300, DSRL ok/300, Dual ok/300, dual_aware ok/300, Gated ok/300
+  light_pointmaze start 60002: BC ok/300, DSRL ok/300, Dual ok/300, dual_aware ok/300, Gated ok/300
+  light_pointmaze_medium start 60000: BC ok/600, DSRL ok/600, Dual ok/600, dual_aware ok/600, Gated ok/600
+  light_pointmaze_medium start 60001: BC fail/600, DSRL ok/600, Dual ok/600, dual_aware ok/600, Gated ok/600
+  light_pointmaze_medium start 60002: BC ok/600, DSRL fail/600, Dual fail/600, dual_aware ok/600, Gated fail/600
+  light_pointmaze_medium start 60005: BC ok/600, DSRL ok/600, Dual fail/600, dual_aware ok/600, Gated ok/600
+  light_pen_human start 60000: BC ok/200, DSRL ok/200, Dual ok/200, dual_aware ok/200, Gated ok/200
+  light_pen_human start 60001: BC ok/200, DSRL ok/200, Dual ok/200, dual_aware ok/200, Gated fail/200
+  light_pen_human start 60002: BC fail/200, DSRL fail/200, Dual ok/200, dual_aware fail/200, Gated fail/200
+  light_pen_human start 60005: BC fail/200, DSRL ok/200, Dual fail/200, dual_aware fail/200, Gated fail/200
+  light_door_human start 60000: BC fail/200, DSRL fail/200, Dual fail/200, dual_aware fail/200, Gated fail/200
+  light_door_human start 60001: BC fail/200, DSRL fail/200, Dual fail/200, dual_aware fail/200, Gated fail/200
+  light_door_human start 60002: BC fail/200, DSRL fail/200, Dual fail/200, dual_aware fail/200, Gated fail/200
+wrote /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/tables/results_tables.md, 73 rows, 68 paired comparisons; pending: 0
+== 2026-12-03 19:22:18 done

@@ -17,11 +17,12 @@
 #   METHODS=gated FLOW=runs/light_pusht_X/bc/flow.pt BASELINE_RUN=runs/light_pusht_X TASK=pusht ...
 # Environment variables:
 #   TASK          configs/<TASK>_light.json (required): pusht, pointmaze, pointmaze_medium, pen_human, door_human
-#   METHODS       methods to train, default "dsrl dual" (also: gated)
+#   METHODS       methods to train, default "dsrl dual" (also: dual_aware, gated, joint, joint_sde, joint_sde_reg, joint_sde_slow, two_stage)
 #   DEVICE        cuda (default) | cpu
 #   SEEDS         training seeds, default "0 1 2" (one run per method and seed, all started at once)
 #   FLOW          existing BC checkpoint to reuse (skips BC training); default: train one in OUT/bc
 #   BASELINE_RUN  earlier run directory whose <method>_s<seed> runs (same BC) join the comparison
+#   EVAL_WORKERS  held-out evaluation processes per run; default ceil(allocated CPUs / runs)
 #   PY            python to use; default .venv-light/bin/python if present, else python3
 #   FLOWQ_ROOT    repository; default the sbatch submission directory, else this script's parent
 #   OUT           output directory; default runs/light_<task>_<slurm job id, or local_<timestamp>>
@@ -41,6 +42,10 @@ SEEDS=${SEEDS:-"0 1 2"}
 FLOW=${FLOW:-}
 BASELINE_RUN=${BASELINE_RUN:-}
 CFG="configs/${TASK}_light.json"
+# Training is one sequential process per run; the held-out evaluation splits across the remaining CPUs.
+NRUNS=$(( $(wc -w <<< "$SEEDS") * $(wc -w <<< "$METHODS") ))
+CPUS=${SLURM_CPUS_PER_TASK:-$(nproc)}
+EVAL_WORKERS=${EVAL_WORKERS:-$(( (CPUS + NRUNS - 1) / NRUNS ))}
 [ -f "$CFG" ] || { echo "Missing $CFG"; exit 1; }
 [ -z "$FLOW" ] || [ -f "$FLOW" ] || { echo "Missing BC checkpoint FLOW=$FLOW"; exit 1; }
 [ -z "$BASELINE_RUN" ] || [ -d "$BASELINE_RUN" ] || { echo "Missing BASELINE_RUN=$BASELINE_RUN"; exit 1; }
@@ -48,11 +53,12 @@ export PYTHONPATH="$ROOT" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export MINARI_DATASETS_PATH="$ROOT/data/light/minari" SDL_VIDEODRIVER=dummy
 OUT=${OUT:-runs/light_${TASK}_${SLURM_JOB_ID:-local_$(date +%Y%m%d_%H%M%S)}}
 echo "repo $ROOT | python $PY | task $TASK | methods $METHODS | device $DEVICE | seeds $SEEDS | out $OUT" \
+     "| eval workers $EVAL_WORKERS per run" \
      "${FLOW:+| reused BC $FLOW}${BASELINE_RUN:+ | baseline $BASELINE_RUN}"
 mkdir -p "$OUT"
 # Capture the actual source and environment used, including uncommitted work.
 mkdir "$OUT/source"
-cp flowq/{light_rl,light_data,dsrl,dual,flow,rl}.py "$OUT/source/"
+cp flowq/{light_rl,light_data,chain_objective,dsrl,dual,flow,rl}.py "$OUT/source/"
 cp "$CFG" "$OUT/config.json"
 "$PY" -m pip freeze > "$OUT/packages.txt" 2>/dev/null || echo "pip freeze unavailable" > "$OUT/packages.txt"
 if [ "$DEVICE" = cuda ]; then
@@ -68,7 +74,7 @@ pids=()
 for seed in $SEEDS; do
   for method in $METHODS; do
     "$PY" -m flowq.light_rl train --config "$CFG" --flow "$FLOW" --device "$DEVICE" \
-      --method "$method" --seed "$seed" --out "$OUT/${method}_s${seed}" \
+      --method "$method" --seed "$seed" --eval_workers "$EVAL_WORKERS" --out "$OUT/${method}_s${seed}" \
       > "$OUT/${method}_s${seed}.log" 2>&1 &
     pids+=("$!")
   done

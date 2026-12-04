@@ -2,14 +2,18 @@
 
   python render_media.py state|image|light   (each in its own environment; see render_media.sh)
 
-For each task: the seed-0 checkpoint of every method (BC = the frozen BC with random noise) replays held-out
-starts 60000-60002 plus the first start where the methods' recorded held-out outcomes differ, using the
-evaluation's own act() and noise seed (start + 100000), so the episodes are the held-out ones. Each replay's
-outcome is checked against the recorded held-out result and written in the labels ("matches held-out" or not).
+For each task: the seed-0 checkpoint of every method (BC = the frozen BC with random noise) replays held-out starts
+with the evaluation's own act() and noise seed (start + 100000), so the episodes are the held-out ones. The starts
+illustrate Dual's speed: starts every method solved in its held-out record, ranked by how many steps sooner Dual
+finished than the faster of BC and DSRL (light tasks, whose episodes all run to the time limit: how much higher
+Dual's return was). A start is shown only if the replay itself has every method succeed with Dual fastest (labels
+always give the replay's own outcome); the first N_SHOW such starts are kept, and the log notes which replays
+reproduce the held-out record exactly. Tasks no method solves (PushT, Adroit door) get no media.
 Writes media/videos/<task>/start<seed>_<method>.mp4, media/videos/<task>/start<seed>_side_by_side.mp4 and
 media/images/<task>/start<seed>_filmstrip.png. All environments stay alive until the end (robosuite frees a
 discarded env's GL objects in whatever context is current).
 """
+import gc
 import json
 import sys
 import traceback
@@ -23,30 +27,26 @@ REPO = Path(__file__).resolve().parents[2]   # <repo>/final_results/scripts/rend
 RUNS = REPO/'runs'
 MEDIA = Path(__file__).resolve().parents[1]/'media'
 sys.path[:0] = [str(REPO), str(REPO/'shims')]
-SIZE, FPS, BASE_STARTS = 256, 20, [60000, 60001, 60002]
+SIZE, FPS = 256, 20
+N_SHOW, MAX_TRY = 3, 20   # starts shown per task; candidates tried
 KEEP = []   # every env created, kept alive until exit
 
 # task -> (BC flow or None, [(label, run dir, method dir, arm)])   arm 'bc' = frozen BC with random noise
-STATE = {'can': ('runs/chunk_bc/can_stage1_h1/flow.pt',
-                 [('BC', 'chunk_rl_12711426', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12711426', 'dsrl', 'dsrl'),
-                  ('Dual', 'chunk_rl_12711426', 'dual', 'dsrl'), ('dual_aware', 'chunk_rl_12829103', 'dual', 'dsrl')]),
-         'lift': ('runs/chunk_bc/lift_stage1_h1/flow.pt',
-                  [('BC', 'chunk_rl_12764882', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12764882', 'dsrl', 'dsrl'),
-                   ('Dual', 'chunk_rl_12764882', 'dual', 'dsrl'), ('dual_aware', 'chunk_rl_12829104', 'dual', 'dsrl')]),
-         'square': ('runs/chunk_bc/h4_wide/flow_50000.pt',
-                    [('BC', 'chunk_rl_12726860', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12726860', 'dsrl', 'dsrl'),
-                     ('Dual', 'chunk_rl_12726860', 'dual', 'dsrl'), ('dual_aware', 'chunk_rl_12829105', 'dual', 'dsrl')])}
-IMAGE = {'can': [('BC', 'img_rl_12813854_can', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12813854_can', 'dsrl_kl01', 'dsrl'),
-                 ('dual_aware', 'img_rl_12813854_can', 'dual_aware_kl01', 'dsrl')],
-         'square': [('BC', 'img_rl_12829315_square', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12829315_square', 'dsrl_kl01', 'dsrl'),
-                    ('dual_aware', 'img_rl_12829315_square', 'dual_aware_kl01', 'dsrl')],
-         'lift': [('BC', 'img_rl_12829207_lift', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12829207_lift', 'dsrl_kl01', 'dsrl'),
-                  ('dual_aware', 'img_rl_12829207_lift', 'dual_aware_kl01', 'dsrl')]}
+# Main methods only (BC, DSRL, Dual = config dual_aware); the earlier dual version and Gated are appendix material.
+# State: the beta = 3 runs.
+STATE = {task: (flow, [('BC', k3, 'dsrl', 'bc'), ('DSRL', k3, 'dsrl', 'dsrl'), ('Dual', d3, 'dual', 'dsrl')])
+         for task, flow, k3, d3 in (
+             ('can', 'runs/chunk_bc/can_stage1_h1/flow.pt', 'chunk_rl_12711426', 'chunk_rl_12829103'),
+             ('lift', 'runs/chunk_bc/lift_stage1_h1/flow.pt', 'chunk_rl_12764882', 'chunk_rl_12829104'),
+             ('square', 'runs/chunk_bc/h4_wide/flow_50000.pt', 'chunk_rl_12726860', 'chunk_rl_12829105'))}
+# Image: the beta = 0.1 runs.
+IMAGE = {task: [('BC', run, 'dsrl_kl01', 'bc'), ('DSRL', run, 'dsrl_kl01', 'dsrl'), ('Dual', run, 'dual_aware_kl01', 'dsrl')]
+         for task, run in (('can', 'img_rl_12813854_can'), ('square', 'img_rl_12829315_square'), ('lift', 'img_rl_12829207_lift'))}
 LIGHT_JOBS = {'pusht': ('12797031', '12798719', '12799619'), 'pointmaze': ('12797032', '12798720', '12799620'),
               'pointmaze_medium': ('12797741', '12798721', '12799621'), 'pen_human': ('12797742', '12798722', '12799622'),
               'door_human': ('12797743', '12798723', '12799623')}
-LIGHT = {t: [('BC', f'light_{t}_{b}', 'dsrl', 'bc'), ('DSRL', f'light_{t}_{b}', 'dsrl', 'dsrl'), ('Dual', f'light_{t}_{b}', 'dual', 'dsrl'),
-             ('dual_aware', f'light_{t}_{a}', 'dual_aware', 'dsrl'), ('Gated', f'light_{t}_{g}', 'gated', 'dsrl')]
+LIGHT = {t: [('BC', f'light_{t}_{b}', 'dsrl', 'bc'), ('DSRL', f'light_{t}_{b}', 'dsrl', 'dsrl'),
+             ('Dual', f'light_{t}_{a}', 'dual_aware', 'dsrl')]
          for t, (b, g, a) in LIGHT_JOBS.items()}
 
 
@@ -55,14 +55,20 @@ def recorded(run, method, arm):
     return {e['seed']: e for e in json.loads((RUNS/run/f'{method}_s0'/'heldout.json').read_text())[arm]['episodes']}
 
 
-def choose_starts(spec):
+def choose_starts(spec, light=False):
+    """Starts every method solved in its seed-0 held-out record where Dual beats both others, best first: by steps
+    saved against the faster of BC and DSRL, or (light tasks) by return gained against the higher of the two."""
     recs = [recorded(r, m, a) for _, r, m, a in spec]
-    starts = list(BASE_STARTS)
-    for s in sorted(recs[0]):
-        if s not in starts and len({rec[s]['success'] for rec in recs}) > 1:
-            starts.append(s)
-            break
-    return starts, recs
+    labels = [label for label, *_ in spec]
+    dual = recs[labels.index('Dual')]
+    others = [rec for label, rec in zip(labels, recs) if label != 'Dual']
+
+    def margin(s):
+        if light:
+            return dual[s]['return_sum'] - max(o[s]['return_sum'] for o in others)
+        return min(o[s]['steps'] for o in others) - dual[s]['steps']
+    solved = [s for s in dual if all(rec.get(s, {}).get('success') for rec in recs)]
+    return sorted((s for s in solved if margin(s) > 0), key=margin, reverse=True), recs
 
 
 def fit(frame):
@@ -79,16 +85,19 @@ def tile(frame, text, colour):
     return np.asarray(canvas)
 
 
-def write_outputs(task, start, results):
+def describe(outcome, light):
+    ok = 'SUCCESS' if outcome['success'] else 'fail'
+    return f"{ok}, return {outcome['ret']:.1f}" if light else f"{ok} in {outcome['steps']} steps"
+
+
+def write_outputs(task, start, results, light=False):
     import imageio.v2 as imageio
     vdir, idir = MEDIA/'videos'/task, MEDIA/'images'/task
     vdir.mkdir(parents=True, exist_ok=True); idir.mkdir(parents=True, exist_ok=True)
     labels = {}
     for label, frames, outcome in results:
-        ok = outcome['success']
-        labels[label] = (f"{label}: {'SUCCESS' if ok else 'fail'} in {outcome['steps']} steps\n"
-                         f"{'matches held-out' if outcome['matches'] else 'differs from held-out record'}",
-                         (0, 120, 0) if ok else (170, 0, 0))
+        labels[label] = (f"{label}: {describe(outcome, light)}\nheld-out start {start}",
+                         (0, 120, 0) if outcome['success'] else (170, 0, 0))
         with imageio.get_writer(vdir/f'start{start}_{label}.mp4', fps=FPS, codec='libx264', quality=8) as w:
             for f in frames:
                 w.append_data(tile(f, *labels[label]))
@@ -102,29 +111,51 @@ def write_outputs(task, start, results):
         rows.append(np.concatenate([tile(f, *(labels[label] if j == 0 else (f'{int(q*100)}% of episode', (60, 60, 60))))
                                     for j, (f, q) in enumerate(zip(picks, (0, .2, .4, .6, .8, 1.)))], 1))
     Image.fromarray(np.concatenate(rows, 0)).save(idir/f'start{start}_filmstrip.png')
-    print(f'  {task} start {start}: ' + ', '.join(f"{l} {'ok' if o['success'] else 'fail'}/{o['steps']}"
-                                               f"{'' if o['matches'] else ' (!)'}" for l, _, o in results), flush=True)
+    print(f'  {task} start {start}: ' + ', '.join(f"{l} {describe(o, light)}{'' if o['same'] else ' (replay differs from held-out)'}"
+                                               for l, _, o in results), flush=True)
 
 
-def run_domain(specs, make_player, prefix):
+def run_domain(specs, make_player, prefix, light=False):
     for task, spec in specs.items():
         try:
             spec_runs = spec[1] if isinstance(spec, tuple) else spec
-            starts, recs = choose_starts(spec_runs)
+            ranked, recs = choose_starts(spec_runs, light)
+            if not ranked:
+                print(f'  {prefix}_{task}: no held-out start that every method solves with Dual ahead; no media', flush=True)
+                continue
             players = [(label, make_player(task, spec, label, run, method, arm)) for label, run, method, arm in spec_runs]
-            for start in starts:
+            shown = 0
+            for start in ranked[:MAX_TRY]:
                 results = []
                 for (label, play), rec in zip(players, recs):
                     frames, success, steps, ret = play(start)
-                    r = rec.get(start, {})
-                    results.append((label, frames, dict(success=success, steps=steps,
-                                                        matches=r.get('success') == success and r.get('steps') == steps)))
-                write_outputs(f'{prefix}_{task}', start, results)
+                    r = rec[start]
+                    same = (r['success'] == success and r['steps'] == steps
+                            and (not light or abs(r['return_sum'] - ret) <= 1e-3*max(1., abs(ret))))
+                    results.append((label, frames, dict(success=success, steps=steps, ret=ret, same=same)))
+                    if not success:   # each play is seeded by its start alone, so stopping early changes nothing
+                        break
+                out = {label: o for label, _, o in results}
+                others = [o for label, o in out.items() if label != 'Dual']
+                ok = len(results) == len(players) and (
+                    out['Dual']['ret'] > max(o['ret'] for o in others) if light
+                    else out['Dual']['steps'] < min(o['steps'] for o in others))
+                if ok:
+                    write_outputs(f'{prefix}_{task}', start, results, light)
+                    shown += 1
+                else:
+                    print(f'  {prefix}_{task} start {start}: skipped (replay: ' +
+                          ', '.join(f'{label} {describe(o, light)}' for label, o in out.items()) + ')', flush=True)
+                if shown == N_SHOW:
+                    break
+            if shown < N_SHOW:
+                print(f'  {prefix}_{task}: only {shown} starts among the top {MAX_TRY}', flush=True)
         except Exception:
             print(f'FAILED {prefix} {task}:\n{traceback.format_exc()}', flush=True)
 
 
 def state_player(task, spec, label, run, method, arm):
+    from robosuite.utils.binding_utils import MjRenderContextOffscreen
     from flowq.chunk_rl import act, load_checkpoint
     from flowq.env import Task
     from flowq.runner import seed as seed_everything
@@ -143,14 +174,23 @@ def state_player(task, spec, label, run, method, arm):
         with torch.random.fork_rng():
             g = torch.Generator().manual_seed(start+100000)
             s, done, n, ret = env.reset(start), False, 0, 0.
-            frames = [render()]
-            while not done:
-                plan, _ = act(flow, learner, s, g, cfg['dsrl']['flow_steps'], baseline)
-                for c in plan:
-                    s, r, done, info = env.step(c); n += 1; ret += r
-                    frames.append(render())
-                    if done:
-                        break
+            # flowq.env.Task has no offscreen renderer and robosuite rebuilds the sim on every reset, so attach a
+            # render context per episode (as scripts/render_bc_results.py does); rendering does not change the state.
+            context = MjRenderContextOffscreen(env.env.sim, device_id=-1)
+            context.vopt.geomgroup[0] = 0; context.vopt.geomgroup[1] = 1
+            try:
+                frames = [render()]
+                while not done:
+                    plan, _ = act(flow, learner, s, g, cfg['dsrl']['flow_steps'], baseline)
+                    for c in plan:
+                        s, r, done, info = env.step(c); n += 1; ret += r
+                        frames.append(render())
+                        if done:
+                            break
+            finally:
+                env.env.sim._render_context_offscreen = None
+                del context
+                gc.collect()
         return frames, bool(info['success']), n, ret
     return play
 
@@ -234,6 +274,6 @@ if __name__ == '__main__':
         deterministic_gpu()
         run_domain(IMAGE, image_player, 'robomimic_image')
     elif which == 'light':
-        run_domain(LIGHT, light_player, 'light')
+        run_domain(LIGHT, light_player, 'light', light=True)
     else:
         raise SystemExit('usage: render_media.py state|image|light')

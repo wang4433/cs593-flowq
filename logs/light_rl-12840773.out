@@ -1,0 +1,2 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task walker2d_medium | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_walker2d_medium_12840773 | eval workers 3 per run | reused BC runs/light_walker2d_medium_12840409/bc/flow.pt | baseline runs/light_walker2d_medium_12840409
+NVIDIA A100-SXM4-40GB

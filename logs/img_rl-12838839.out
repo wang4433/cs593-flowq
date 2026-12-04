@@ -1,0 +1,14 @@
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-04 10:52:16 unit tests
+Ran 41 tests in 76.794s
+
+OK
+can unexpected checkpoint keys: []
+square unexpected checkpoint keys: []
+can action spread across noise: 1 step 0.0493, 8 steps 0.0213
+can reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+square reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 149, in free
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+OpenGL.raw.EGL._errors.EGLError: <exception str() failed>
+== 2026-12-04 10:55:34 train (can, image BC): [joint_sde_reg_kl01] seeds [0 1 2], 2 threads per run on 8 CPUs

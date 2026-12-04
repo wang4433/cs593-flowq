@@ -57,6 +57,22 @@
       "l2": 1.0,
       "margin": 0.0,
       "update_every": 2
+    },
+    "joint": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "noise_bound": 2.0,
+      "residual_bound": 0.5,
+      "noise_steps": 4
+    },
+    "joint_sde": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "residual_bound": 0.5,
+      "sigma_max": 0.5,
+      "samples": 16
     }
   }
 }

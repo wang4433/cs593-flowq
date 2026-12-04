@@ -1,0 +1,46 @@
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-04 03:52:17 unit tests
+Ran 41 tests in 37.319s
+
+OK
+can unexpected checkpoint keys: []
+square unexpected checkpoint keys: []
+can action spread across noise: 1 step 0.0493, 8 steps 0.0213
+can reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+square reset after an episode: start scene=same image=same observation=same | after 80/80 steps scene=same image=same observation=same
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/robosuite/renderers/context/egl_context.py", line 149, in free
+  File "/scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.conda/envs/cs593-img/lib/python3.10/site-packages/OpenGL/error.py", line 230, in glCheckError
+OpenGL.raw.EGL._errors.EGLError: <exception str() failed>
+== 2026-12-04 03:54:38 train (lift, image BC): [joint_sde_kl01] seeds [0 1 2], 2 threads per run on 8 CPUs
+== 2026-12-04 05:15:41 held-out paired evaluation (seeds 60000-60199)
+== 2026-12-04 05:35:06 comparison
+Per-run evaluations (seeds 30000+, 100 episodes):
+  joint_sde_kl01_s0 online= 10003  bc=93/100 reshaped=96/100 dsrl=98/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s0 online= 20000  bc=93/100 reshaped=97/100 dsrl=97/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s1 online= 10003  bc=92/100 reshaped=98/100 dsrl=96/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s1 online= 20000  bc=92/100 reshaped=94/100 dsrl=96/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s2 online= 10001  bc=93/100 reshaped=95/100 dsrl=94/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s2 online= 20000  bc=93/100 reshaped=94/100 dsrl=97/100  flow_updates=0  mean_update_s=0.116
+      starts identical: bc_sde scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); reshaped scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); steer_only scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00); dsrl scene 100/100 image 100 obs 100 (max |obs diff| 0.0e+00)
+
+Held-out (seeds 60000-60199, 200 episodes), pooled over seeds:
+  joint_sde_kl01_s0 bc=175/200 reshaped=195/200 dsrl=195/200  steered vs bc: gained 24, lost 4
+      starts identical: bc_sde scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); reshaped scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); steer_only scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); dsrl scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s1 bc=173/200 reshaped=193/200 dsrl=194/200  steered vs bc: gained 25, lost 4
+      starts identical: bc_sde scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); reshaped scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); steer_only scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); dsrl scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00)
+  joint_sde_kl01_s2 bc=172/200 reshaped=195/200 dsrl=197/200  steered vs bc: gained 28, lost 3
+      starts identical: bc_sde scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); reshaped scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); steer_only scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00); dsrl scene 200/200 image 200 obs 200 (max |obs diff| 0.0e+00)
+  pooled joint_sde_kl01 bc        520/600 = 0.867  steps/success 65
+  pooled joint_sde_kl01 dsrl      586/600 = 0.977  steps/success 42
+  pooled joint_sde_kl01 reshaped  583/600 = 0.972  steps/success 52
+
+joint_sde_kl01 vs DSRL, steered arms on the same held-out starts (paired within each training seed):
+  all seeds: joint_sde_kl01-only 0, dsrl-only 0
+
+Final flow correction (last logged update of each dual run):
+== 2026-12-04 05:35:08 done: runs/img_rl_12836573_lift

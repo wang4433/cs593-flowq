@@ -10,13 +10,19 @@ observations (config key 'dataset'). Rewards are multiplied by the config's
 
 Methods: 'dsrl' (noise steering of the frozen BC flow), 'dual' (DSRL plus a flow-velocity
 correction, flowq/dual.py), 'dual_aware' (dual whose correction trains on the DSRL actor's
-noise, so it improves the executed actions) and 'gated' (DSRL unchanged plus an action-space
-correction that is applied only where both critics agree it helps; see GatedLearner).
+noise, so it improves the executed actions), 'gated' (DSRL unchanged plus an action-space
+correction that is applied only where both critics agree it helps; see GatedLearner) and 'joint'
+(one network both chooses the noise and corrects the flow, trained by one objective; see JointLearner)
+and 'joint_sde' (a stochastic generation chain: learned initial noise and stochastic, corrected flow
+steps, both credited by the same advantage-weighted chain likelihood; see JointSDELearner) and 'two_stage'
+(DSRL's noise actor plus a bounded action corrector toward better nearby BC actions, each trained on what
+the other does; see TwoStageLearner).
 """
 import argparse
 import copy
 import importlib.metadata
 import json
+import multiprocessing
 from pathlib import Path
 import random
 
@@ -25,8 +31,8 @@ import torch
 from torch import nn
 
 from .dsrl import DSRLLearner, LatentActor, state_features
-from .dual import DualLearner, ResidualFlow
-from .flow import DTYPE, Flow, fingerprint, freeze, mlp, tensor
+from .dual import DualLearner, ResidualFlow, capped_weights
+from .flow import DTYPE, Flow, finite, fingerprint, freeze, mlp, rk4, tensor
 from .light_data import DATA, ROOT, dataset_id, features, minari_dataset, sha
 from .rl import Critic
 
@@ -177,9 +183,471 @@ class GatedLearner(ContinuousLearner):
         self.residual_updates = state['residual_updates']
 
 
+def rk4_cost(field, x, start, stop, steps):
+    """Differentiable RK4 of dx/dt = v together with a running cost de/dt = c; field(t, x) -> (v, c).
+    Returns (x(stop), e(stop)) with e(start) = 0."""
+    h = (stop-start)/steps
+    e = torch.zeros_like(x[:, :1])
+    for i in range(steps):
+        t = start+i*h
+        v1, c1 = field(t, x)
+        v2, c2 = field(t+h/2, x+h*v1/2)
+        v3, c3 = field(t+h/2, x+h*v2/2)
+        v4, c4 = field(t+h, x+h*v3)
+        x = x+h*(v1+2*v2+2*v3+v4)/6
+        e = e+h*(c1+2*c2+2*c3+c4)/6
+    return x, e[:, 0]
+
+
+class JointLearner(ContinuousLearner):
+    """One network both chooses the noise and corrects the frozen BC flow; one objective trains it.
+
+    A single velocity network u(s, x, t), t in [-1, 1], drives one ODE from fresh noise eps ~ N(0, I):
+        t in [-1, 0]:  dx/dt = m*tanh(u)                 noise stage: moves eps to the noise z the flow decodes
+        t in [0, 1]:   dx/dt = v_BC(s, x, t) + r*tanh(u)  action stage: bounded correction of the BC flow
+    and the executed action is tanh(x(1)). u starts at zero, i.e. exactly the BC policy. The network is
+    trained, by backpropagation through the ODE, to minimize
+        E_{s, eps}[ -min_i Q_i(s, a) + beta * 1/2 * int ||c||^2 dt ],
+    where c is the deviation from the BC path (m*tanh(u) in the noise stage, r*tanh(u) in the action
+    stage). The critic judges the executed action and its gradient reaches both stages: the noise stage
+    learns which noise is good given the correction, and the correction learns on the actions the chosen
+    noise actually produces. beta is the config's kl_beta: for a constant noise shift mu the noise-stage
+    cost is 1/2 |mu|^2, DSRL's KL term for the same shift. The action critic is trained by TD with next
+    actions from the same ODE; there is no noise actor and no noise critic.
+    Config block learner.joint: hidden, layers, lr, noise_bound (m), residual_bound (r), noise_steps (RK4
+    steps of the noise stage; the action stage uses train_flow_steps in training, flow_steps when acting).
+    """
+    def __init__(self, base, cfg):
+        ContinuousLearner.__init__(self, base, cfg)   # critics initialized exactly as DSRL's
+        self.actor = self.noise_critic = self.actor_opt = self.noise_opt = None   # unused by this method
+        j = self.joint_cfg = cfg['joint']
+        if not (j['noise_bound'] > 0 and j['residual_bound'] > 0 and j['noise_steps'] >= 1):
+            raise ValueError('Invalid joint settings')
+        n, self.dim = base.obs_dim+1, base.continuous_dim
+        with torch.random.fork_rng(devices=[]):  # do not shift any later random stream
+            self.joint = mlp(n+self.dim+1, self.dim, j['hidden'], j['layers'], cfg['layer_norm']).to(self.device)
+        last = [m for m in self.joint.modules() if isinstance(m, nn.Linear)][-1]
+        nn.init.zeros_(last.weight); nn.init.zeros_(last.bias)   # u = 0: exactly the BC policy
+        self.joint_opt = torch.optim.Adam(self.joint.parameters(), lr=j['lr'])
+        self.joint_metrics = {}
+
+    def path(self, states, eps, steps, noise_stage=True, action_stage=True):
+        """(actions, noise-stage cost, action-stage cost) per state; differentiable unless under no_grad.
+        noise_stage=False feeds eps to the flow unchanged; action_stage=False decodes with the BC flow."""
+        j, x = self.joint_cfg, state_features(self.flow, states)
+        zero = torch.zeros(len(states), dtype=eps.dtype, device=eps.device)
+
+        def u(t, y):
+            return self.joint(torch.cat([x, y, torch.full_like(y[:, :1], t)], -1))
+
+        def noise_field(t, y):
+            c = j['noise_bound']*torch.tanh(u(t, y))
+            return c, .5*c.square().sum(-1, keepdim=True)
+
+        def action_field(t, y):
+            v = self.flow.velocity(t, y, states)
+            if not action_stage:
+                return v, torch.zeros_like(y[:, :1])
+            c = j['residual_bound']*torch.tanh(u(t, y))
+            return v+c, .5*c.square().sum(-1, keepdim=True)
+
+        z, noise_cost = rk4_cost(noise_field, eps, -1., 0., j['noise_steps']) if noise_stage else (eps, zero)
+        y, action_cost = rk4_cost(action_field, z, 0., 1., steps)
+        finite(y, 'joint ODE solution')
+        a = torch.tanh(y)
+        if (a.abs() >= 1).any():
+            raise FloatingPointError('Floating-point tanh saturation')
+        return a, noise_cost, action_cost
+
+    @torch.no_grad()
+    def decode(self, states, eps, steps, noise_stage=True, action_stage=True):
+        return self.path(states, eps, steps, noise_stage, action_stage)[0]
+
+    def noise(self, states):
+        return torch.randn(len(states), self.dim, dtype=states.dtype, device=states.device)
+
+    @torch.no_grad()
+    def td_target(self, rewards, next_states, terminals, discounts=None):
+        # As DSRLLearner.td_target, with the next action from the joint policy.
+        target = rewards.clone()
+        active = terminals == 0
+        if active.any():
+            ns = next_states[active]
+            a = self.decode(ns, self.noise(ns), self.cfg.get('train_flow_steps', self.cfg['flow_steps']))
+            discount = self.cfg['gamma'] if discounts is None else discounts[active]
+            target[active] += discount*self.action_value(self.target, ns, a)
+        return target
+
+    def update(self, batch, train_actor=True):
+        batch = [v.to(self.device, non_blocking=True) for v in batch]
+        states, actions, rewards, next_states, terminals = batch[:5]
+        x = state_features(self.flow, states)
+        target = self.td_target(rewards, next_states, terminals, batch[5] if len(batch) > 5 else None)
+        action_loss = (self.action_critic(x, actions)-target).square().mean()
+        self._step(action_loss, self.action_opt, self.action_critic, 'action critic loss')
+        if train_actor:
+            self.action_critic.requires_grad_(False)
+            try:
+                a, noise_cost, action_cost = self.path(states, self.noise(states),
+                                                       self.cfg.get('train_flow_steps', self.cfg['flow_steps']))
+                q = self.action_critic(x, a).min(0).values
+                loss = (self.cfg['kl_beta']*(noise_cost+action_cost)-q).mean()
+                self._step(loss, self.joint_opt, self.joint, 'joint policy loss')
+            finally:
+                self.action_critic.requires_grad_(True)
+            self.joint_metrics = dict(joint_loss=loss.item(), joint_q=q.mean().item(),
+                                      noise_cost=noise_cost.mean().item(), action_cost=action_cost.mean().item())
+        with torch.no_grad():
+            for target_p, p in zip(self.target.parameters(), self.action_critic.parameters()):
+                target_p.lerp_(p, self.cfg['tau'])
+        self.updates += 1
+        return dict(action_critic_loss=action_loss.item(), td_target_mean=target.mean().item(), **self.joint_metrics)
+
+    def state_dict(self):
+        return dict(joint=self.joint.state_dict(), action_critic=self.action_critic.state_dict(),
+                    target=self.target.state_dict(), joint_optimizer=self.joint_opt.state_dict(),
+                    action_optimizer=self.action_opt.state_dict(), updates=self.updates)
+
+    def load_state_dict(self, state):
+        for name in ('joint', 'action_critic', 'target'):
+            getattr(self, name).load_state_dict(state[name])
+        self.joint_opt.load_state_dict(state['joint_optimizer'])
+        self.action_opt.load_state_dict(state['action_optimizer'])
+        self.updates = state['updates']
+
+
+class JointSDELearner(ContinuousLearner):
+    """A stochastic generation chain whose initial noise and transitions are credited by the same rollouts.
+
+        p(x_{0:K} | s) = pi_w(x_0 | s) * prod_k p_theta(x_{k+1} | x_k, s, k),   a = tanh(x_K)
+        pi_w            = DSRL's Gaussian noise actor (initialized exactly as DSRL's)
+        p_theta(.|x_k)  = N(x_k + h*(b_k + r*tanh(g_theta(s, x_k, t_k))), sigma_k^2 h I),  t_k = k/K, h = 1/K
+        b_k             = v_BC + sigma_k^2/2 * score_BC,  score_BC = (t v_BC - x)/(1 - t)
+        sigma_k         = sigma_max * (1 - t_k)
+    b is the drift of the SDE that keeps the frozen BC flow's marginals (the score of a linear-interpolant
+    flow follows from its velocity; the 1/(1-t) is cancelled by sigma's (1-t)^2), so with x_0 ~ N(0, I) and
+    g = 0 the chain samples BC's distribution up to discretization and the BC network's velocity bound.
+    Update, off-policy and without environment steps: for every replay state sample M chains, score their
+    final actions with the action critic, A_j = Q_j - mean_j Q (per-state baseline), and minimize
+        -mean[A_j * (log pi_w(x_0) + sum_k log p_theta(x_{k+1} | x_k))]
+        + beta * (KL(pi_w || N(0, I)) + sum_k h |r tanh(g_k)|^2 / (2 sigma_k^2)),
+    The implemented estimator credits each decision with Q minus downstream conditional KL,
+    uses a leave-one-out baseline, and retains the direct conditional-KL derivatives.
+    This includes the effect of steering on which costly intermediate states are visited.
+    It never differentiates the critic in the action. Regularization uses the KL of
+    the noise actor to the prior and the per-step Gaussian KL of each corrected transition to BC's.
+    beta is the config's kl_beta. The action critic is trained by TD with next actions from the same chain.
+    With joint_sde.regularized_critic (method 'joint_sde_reg') the TD target is regularized (Geist et al., 2019):
+        y = r + gamma (Q_target(s', a') - beta (KL(pi_w(.|s') || N(0, I)) + sum_k h |c_k|^2 / (2 sigma_k^2))),
+    with (a', its chain) one sample of the generation chain at s', so the critic and the actor share the objective
+    V(s) = E[Q(s, a)] - beta R(s), and the critic also accounts for the future cost of steering and denoising.
+    With joint_sde.slow_critic_tau (method 'joint_sde_slow', tau 0.0005) the actor and correction score their chains
+    with a slowly averaged copy of the action critic (copied from it at the first actor update, then
+    Polyak-averaged with that rate), so the critic's preferences stay fixed long enough for the actor to follow
+    them; the critic itself trains as before.
+    Config block learner.joint_sde: hidden, layers, lr (correction network), residual_bound (r), sigma_max,
+    samples (M). The noise actor keeps DSRL's settings (hidden, layers, lr, mean bound, std floor).
+    """
+    def __init__(self, base, cfg):
+        ContinuousLearner.__init__(self, base, cfg)   # noise actor and critics initialized exactly as DSRL's
+        self.noise_critic = self.noise_opt = None     # unused by this method
+        j = self.sde = cfg['joint_sde']
+        if not (j['residual_bound'] > 0 and j['sigma_max'] > 0 and j['samples'] >= 2):
+            raise ValueError('Invalid joint_sde settings')
+        if type(j.get('regularized_critic', False)) is not bool:
+            raise ValueError('joint_sde.regularized_critic must be true or false')
+        self.slow_critic, self.slow_synced = None, False
+        if j.get('slow_critic_tau') is not None:
+            if not 0 < j['slow_critic_tau'] <= 1:
+                raise ValueError('joint_sde.slow_critic_tau must lie in (0, 1]')
+            self.slow_critic = copy.deepcopy(self.action_critic).requires_grad_(False)
+        n, self.dim = base.obs_dim+1, base.continuous_dim
+        with torch.random.fork_rng(devices=[]):  # do not shift any later random stream
+            self.correction = mlp(n+self.dim+1, self.dim, j['hidden'], j['layers'], cfg['layer_norm']).to(self.device)
+        last = [m for m in self.correction.modules() if isinstance(m, nn.Linear)][-1]
+        nn.init.zeros_(last.weight); nn.init.zeros_(last.bias)   # g = 0: BC's transitions
+        self.correction_opt = torch.optim.Adam(self.correction.parameters(), lr=j['lr'])
+        self.sde_metrics = {}
+
+    def steps(self):
+        return self.cfg.get('train_flow_steps', self.cfg['flow_steps'])
+
+    def correct(self, x, y, t):
+        """Bounded drift correction r*tanh(g(s, x_k, t_k)); x = state features."""
+        return self.sde['residual_bound']*torch.tanh(self.correction(torch.cat([x, y, torch.full_like(y[:, :1], t)], -1)))
+
+    @torch.no_grad()
+    def chain(self, states, x0, steps, correct=True, generator=None, with_cost=False):
+        """Sampled chain [x_0..x_K] and BC drift means [x_k + h b_k] (k < K); with_cost adds the chain's
+        transition KL sum_k h |c_k|^2 / (2 sigma_k^2). Step noise from `generator` (CPU, for paired
+        evaluation) or the global stream."""
+        x, h = state_features(self.flow, states), 1./steps
+        xs, base_means, y = [x0], [], x0
+        cost = torch.zeros_like(x0[:, 0])
+        for k in range(steps):
+            t = k*h
+            v = self.flow.velocity(t, y, states)
+            sigma = self.sde['sigma_max']*(1-t)
+            base_mean = y+h*(v+.5*sigma**2*(t*v-y)/(1-t))
+            if correct:
+                c = self.correct(x, y, t)
+                mean = base_mean+h*c
+                cost = cost+h*c.square().sum(-1)/(2*sigma**2)
+            else:
+                mean = base_mean
+            if generator is None:
+                noise = torch.randn_like(y)
+            else:
+                noise = torch.randn(y.shape, dtype=y.dtype, generator=generator).to(y.device)
+            y = mean+sigma*h**.5*noise
+            xs.append(y); base_means.append(base_mean)
+        finite(y, 'joint_sde chain')
+        if (torch.tanh(y).abs() >= 1).any():
+            raise FloatingPointError('Floating-point tanh saturation')
+        return (xs, base_means, cost) if with_cost else (xs, base_means)
+
+    @torch.no_grad()
+    def sample(self, states, steps, steer=True, correct=True, generator=None):
+        """Actions: initial noise from the actor (steer) or N(0, I); corrected (correct) or BC transitions."""
+        x = state_features(self.flow, states)
+        if steer:
+            x0 = self.actor.sample(x, generator=generator)
+        elif generator is None:
+            x0 = torch.randn(len(states), self.dim, dtype=states.dtype, device=states.device)
+        else:
+            x0 = torch.randn(len(states), self.dim, dtype=DTYPE, generator=generator).to(states.device)
+        return torch.tanh(self.chain(states, x0, steps, correct, generator)[0][-1])
+
+    @torch.no_grad()
+    def td_target(self, rewards, next_states, terminals, discounts=None):
+        # As DSRLLearner.td_target, with the next action sampled from the chain.
+        target = rewards.clone()
+        active = terminals == 0
+        if active.any():
+            ns = next_states[active]
+            if self.sde.get('regularized_critic', False):
+                # V(s') = Q(s', a') - beta R(s'): the same regularized objective the actor maximizes
+                x = state_features(self.flow, ns)
+                xs, _, cost = self.chain(ns, self.actor.sample(x), self.steps(), with_cost=True)
+                value = self.action_value(self.target, ns, torch.tanh(xs[-1]))-self.cfg['kl_beta']*(self.actor.kl(x)+cost)
+            else:
+                value = self.action_value(self.target, ns, self.sample(ns, self.steps()))
+            discount = self.cfg['gamma'] if discounts is None else discounts[active]
+            target[active] += discount*value
+        return target
+
+    def update(self, batch, train_actor=True):
+        batch = [v.to(self.device, non_blocking=True) for v in batch]
+        states, actions, rewards, next_states, terminals = batch[:5]
+        x = state_features(self.flow, states)
+        target = self.td_target(rewards, next_states, terminals, batch[5] if len(batch) > 5 else None)
+        action_loss = (self.action_critic(x, actions)-target).square().mean()
+        self._step(action_loss, self.action_opt, self.action_critic, 'action critic loss')
+        if train_actor:
+            critic = self.action_critic
+            if self.slow_critic is not None:
+                if not self.slow_synced:   # start the slow copy from the critic trained during warmup
+                    self.slow_critic.load_state_dict(self.action_critic.state_dict()); self.slow_synced = True
+                critic = self.slow_critic
+            m, steps = self.sde['samples'], self.steps()
+            h = 1./steps
+            rep, xr = states.repeat_interleave(m, 0), x.repeat_interleave(m, 0)
+            with torch.no_grad():
+                x0 = self.actor.sample(xr)
+                xs, base_means = self.chain(rep, x0, steps)
+                q = self.action_value(critic, rep, torch.tanh(xs[-1])).reshape(-1, m)
+                adv = (q-q.mean(-1, keepdim=True)).reshape(-1)
+            from .chain_objective import chain_objective
+            logp = self.actor.distribution(xr).log_prob(x0).sum(-1)
+            transition_logps, transition_kls = [], []
+            for k in range(steps):
+                t = k*h
+                sigma = self.sde['sigma_max']*(1-t)
+                c = self.correct(xr, xs[k], t)
+                transition_logps.append(torch.distributions.Normal(base_means[k]+h*c, sigma*h**.5).log_prob(xs[k+1]).sum(-1))
+                transition_kls.append(h*c.square().sum(-1)/(2*sigma**2))
+            kl_init = self.actor.kl(x)
+            conditional_kl = torch.stack(transition_kls, -1).reshape(-1, m, steps)
+            kl_trans = conditional_kl.sum(-1)
+            loss = chain_objective(logp.reshape(-1, m),
+                                   torch.stack(transition_logps, -1).reshape(-1, m, steps),
+                                   q, kl_init, conditional_kl, self.cfg['kl_beta'])
+            finite(loss, 'joint_sde loss')
+            self.actor_opt.zero_grad(set_to_none=True); self.correction_opt.zero_grad(set_to_none=True)
+            loss.backward()
+            for module in (self.actor, self.correction):
+                torch.nn.utils.clip_grad_norm_(module.parameters(), self.cfg['grad_clip'], error_if_nonfinite=True)
+            self.actor_opt.step(); self.correction_opt.step()
+            self.sde_metrics = dict(sde_loss=loss.item(), sde_q=q.mean().item(), sde_adv_std=adv.std().item(),
+                                    kl_init=kl_init.mean().item(), kl_trans=kl_trans.mean().item())
+        with torch.no_grad():
+            for target_p, p in zip(self.target.parameters(), self.action_critic.parameters()):
+                target_p.lerp_(p, self.cfg['tau'])
+            if self.slow_synced:
+                for slow_p, p in zip(self.slow_critic.parameters(), self.action_critic.parameters()):
+                    slow_p.lerp_(p, self.sde['slow_critic_tau'])
+        self.updates += 1
+        return dict(action_critic_loss=action_loss.item(), td_target_mean=target.mean().item(), **self.sde_metrics)
+
+    def state_dict(self):
+        return dict(actor=self.actor.state_dict(), correction=self.correction.state_dict(),
+                    action_critic=self.action_critic.state_dict(), target=self.target.state_dict(),
+                    actor_optimizer=self.actor_opt.state_dict(), correction_optimizer=self.correction_opt.state_dict(),
+                    action_optimizer=self.action_opt.state_dict(), updates=self.updates,
+                    **({} if self.slow_critic is None else dict(slow_critic=self.slow_critic.state_dict(),
+                                                                slow_synced=self.slow_synced)))
+
+    def load_state_dict(self, state):
+        for name in ('actor', 'correction', 'action_critic', 'target'):
+            getattr(self, name).load_state_dict(state[name])
+        for name in ('actor', 'correction', 'action'):
+            getattr(self, name+'_opt').load_state_dict(state[name+'_optimizer'])
+        self.updates = state['updates']
+        if self.slow_critic is not None:
+            self.slow_critic.load_state_dict(state['slow_critic']); self.slow_synced = state['slow_synced']
+
+
+class TwoStageLearner(ContinuousLearner):
+    """Two stages of one policy, each trained knowing what the other does.
+
+        y = f_BC(s, z) (frozen BC flow, before its tanh),  z ~ pi_w(.|s)    stage 1: DSRL's noise actor
+        a = tanh(y + Delta(s, tanh y)),  Delta = r tanh(d(s, tanh y))       stage 2: bounded action corrector
+    The composite action is executed, stored, used as the TD next action and evaluated, so Q is the value
+    of the two-stage policy.
+    Stage 1 is DSRL unchanged except that every decoded value (its TD target and its noise critic's teacher)
+    applies the current corrector: the noise is chosen for what stage 2 will make of it.
+    Stage 2 trains on stage 1's actual samples z ~ pi_w (not N(0, I)). Each sample's candidates are its own
+    action y and nearby BC actions y_i = f_BC(s, z + rho xi_i), xi_i ~ N(0, I), all in BC's support, weighted
+        w_i = softmax_i((Q(s, tanh y_i) - beta |eps_i|^2 / 2) / tau),   eps_i the candidate's noise,
+    beta = kl_beta, the price stage 1 pays per sample in KL(pi_w || N(0, I)), so stage 2 cannot steer for
+    free. tau is set per state by Dual's capped_weights (KL of the weights to uniform within kl_cap,
+    ramped from kl_cap_start over kl_ramp_updates corrector updates). Delta regresses to sum_i w_i y_i - y.
+    Delta is anchored to stage 1's own action, never to BC's unsteered one, so it cannot pull back against
+    stage 1, and it vanishes where stage 1's sample is already the best nearby. Neither stage differentiates
+    the flow; stage 1 follows its noise critic's gradient, stage 2 is a regression.
+    Config block learner.two_stage: hidden, layers, lr, residual_bound (r), radius (rho), candidates,
+    states (replay states per corrector update), kl_cap, kl_cap_start, kl_ramp_updates, tau_min, tau_max.
+    """
+    def __init__(self, base, cfg):
+        ContinuousLearner.__init__(self, base, cfg)   # actor and critics initialized exactly as DSRL's
+        j = self.two = cfg['two_stage']
+        for key in ('hidden', 'layers', 'candidates', 'states', 'kl_ramp_updates'):
+            if type(j.get(key)) is not int or j[key] < 1:
+                raise ValueError(f'Invalid two_stage setting: {key}')
+        for key in ('lr', 'residual_bound', 'radius', 'tau_min', 'tau_max'):
+            if type(j.get(key)) not in (int, float) or not 0 < j[key] < float('inf'):
+                raise ValueError(f'Invalid two_stage setting: {key}')
+        if not (type(j.get('kl_cap')) in (int, float) and type(j.get('kl_cap_start')) in (int, float)
+                and 0 <= j['kl_cap_start'] <= j['kl_cap'] < float('inf') and j['tau_min'] <= j['tau_max']):
+            raise ValueError('Invalid two_stage kl_cap, kl_cap_start or tau range')
+        n, self.dim = base.obs_dim+1, base.continuous_dim
+        with torch.random.fork_rng(devices=[]):   # do not shift any later random stream
+            self.corrector = mlp(n+self.dim, self.dim, j['hidden'], j['layers'], cfg['layer_norm']).to(self.device)
+        last = [m for m in self.corrector.modules() if isinstance(m, nn.Linear)][-1]
+        nn.init.zeros_(last.weight); nn.init.zeros_(last.bias)   # Delta = 0: starts as DSRL
+        self.corrector_opt = torch.optim.Adam(self.corrector.parameters(), lr=j['lr'])
+        self.corrector_updates, self.corrector_metrics = 0, {}
+
+    def steps(self):
+        return self.cfg.get('train_flow_steps', self.cfg['flow_steps'])
+
+    @torch.no_grad()
+    def latent(self, states, z, steps):
+        """f_BC(s, z) before the tanh (Flow.decode's ODE)."""
+        return rk4(lambda t, y: self.flow.velocity(t, y, states), z, 0, 1, steps)
+
+    def delta(self, states, y):
+        return self.two['residual_bound']*torch.tanh(
+            self.corrector(torch.cat([state_features(self.flow, states), torch.tanh(y)], -1)))
+
+    @torch.no_grad()
+    def compose(self, states, z, steps, correct=True):
+        """Executed action from noise z: BC's action, then (correct) stage 2's delta."""
+        y = self.latent(states, z, steps)
+        if correct:
+            y = y+self.delta(states, y)
+        a = torch.tanh(y)
+        if (a.abs() >= 1).any():
+            raise FloatingPointError('Floating-point tanh saturation')
+        return a
+
+    @torch.no_grad()
+    def decoded_value(self, critic, states, z):
+        # DSRL's TD target and noise-critic teacher both read the composite action.
+        return self.action_value(critic, states, self.compose(states, z, self.steps()))
+
+    def current_kl_cap(self):
+        j = self.two
+        frac = min(1., self.corrector_updates/j['kl_ramp_updates'])
+        return j['kl_cap_start']+frac*(j['kl_cap']-j['kl_cap_start'])
+
+    def update_corrector(self, states):
+        j, m, steps = self.two, self.two['candidates'], self.steps()
+        s = states[:j['states']]   # replay batches are uniform, so the first rows are a random subset
+        n, cap = len(s), self.current_kl_cap()
+        with torch.no_grad():
+            x = state_features(self.flow, s)
+            z = self.actor.sample(x)
+            eps = torch.cat([z[:, None], z[:, None]+j['radius']*torch.randn(n, m, self.dim, dtype=z.dtype, device=z.device)], 1)
+            rep = s.repeat_interleave(m+1, 0)
+            y = self.latent(rep, eps.reshape(-1, self.dim), steps)
+            q = self.action_value(self.action_critic, rep, torch.tanh(y)).reshape(n, m+1)
+            score = q-self.cfg['kl_beta']*eps.square().sum(-1)/2
+            w, tau = capped_weights(score, cap, j['tau_min'], j['tau_max'])
+            y = y.reshape(n, m+1, self.dim)
+            target = ((w[..., None]*y).sum(1)-y[:, 0]).clamp(-j['residual_bound'], j['residual_bound'])
+        pred = self.delta(s, y[:, 0])
+        loss = (pred-target).square().sum(-1).mean()
+        self._step(loss, self.corrector_opt, self.corrector, 'corrector loss')
+        self.corrector_updates += 1
+        with torch.no_grad():
+            # Do the stages oppose each other? Cosine between stage 2's delta at stage 1's mean action and
+            # stage 1's mean shift f_BC(s, mu_w) - f_BC(s, 0); persistently negative means cancelling.
+            mu = self.actor.distribution(x).mean
+            y_mu = self.latent(s, mu, steps)
+            shift = y_mu-self.latent(s, torch.zeros_like(mu), steps)
+            cos = torch.nn.functional.cosine_similarity(self.delta(s, y_mu), shift, dim=-1, eps=1e-12)
+        self.corrector_metrics = dict(
+            corrector_updates=self.corrector_updates, corrector_loss=loss.item(), corrector_kl_cap=cap,
+            corrector_tau=None if tau is None else tau.log().mean().exp().item(),
+            corrector_target_norm=target.norm(dim=-1).mean().item(), corrector_delta_norm=pred.norm(dim=-1).mean().item(),
+            corrector_own_best=(w.argmax(-1) == 0).to(DTYPE).mean().item(), candidate_q_spread=q.std(-1).mean().item(),
+            stage_cosine=cos.mean().item(), stage1_shift_norm=shift.norm(dim=-1).mean().item())
+
+    def update(self, batch, train_actor=True):
+        metrics = super().update(batch, train_actor)   # DSRL: critic, noise critic (composite teacher), actor
+        if train_actor:
+            self.update_corrector(batch[0].to(self.device, non_blocking=True))
+        return dict(metrics, **self.corrector_metrics)
+
+    def state_dict(self):
+        state = super().state_dict()
+        state.update(corrector=self.corrector.state_dict(), corrector_optimizer=self.corrector_opt.state_dict(),
+                     corrector_updates=self.corrector_updates)
+        return state
+
+    def load_state_dict(self, state):
+        super().load_state_dict(state)
+        self.corrector.load_state_dict(state['corrector'])
+        self.corrector_opt.load_state_dict(state['corrector_optimizer'])
+        self.corrector_updates = state['corrector_updates']
+
+
 def make_learner(base, cfg, method):
     if method == 'gated':
         return GatedLearner(base, cfg)
+    if method == 'joint':
+        return JointLearner(base, cfg)
+    if method == 'two_stage':
+        return TwoStageLearner(base, cfg)
+    if method == 'joint_sde':
+        return JointSDELearner(base, cfg)
+    if method == 'joint_sde_slow':
+        # joint_sde whose actor scores chains with a slowly averaged critic (joint_sde.slow_critic_tau)
+        return JointSDELearner(base, dict(cfg, joint_sde=dict(cfg['joint_sde'], slow_critic_tau=0.0005)))
+    if method == 'joint_sde_reg':
+        # joint_sde with the regularized TD target (joint_sde.regularized_critic); otherwise identical
+        return JointSDELearner(base, dict(cfg, joint_sde=dict(cfg['joint_sde'], regularized_critic=True)))
     if method == 'dual_aware':
         # Dual RL whose flow correction trains on the noise the DSRL actor actually uses
         # (dual.candidates='actor') instead of N(0, I) noise; otherwise identical to 'dual'.
@@ -261,12 +729,26 @@ class Replay:
 
 
 @torch.no_grad()
-def act(flow, learner, s, g, steps, prior=False, *, chunk, gate=True):
+def act(flow, learner, s, g, steps, prior=False, *, chunk, gate=True, stages=(True, True)):
     """One (chunk, action_dim) plan of normalized actions. For a GatedLearner with learned noise,
-    gate=True executes the gated correction (the method); gate=False gives its plain DSRL action."""
+    gate=True executes the gated correction (the method); gate=False gives its plain DSRL action.
+    For a JointLearner (prior=False), stages = (noise stage on, action stage on); eps is drawn from g
+    exactly as BC's prior noise. For a JointSDELearner, stages = (learned initial noise, corrected steps).
+    For a TwoStageLearner, stages = (learned noise, else BC's prior noise drawn from g; stage 2 corrector)."""
     state = tensor(s)[None].to(flow.mean.device)
     if prior:
         z = torch.randn(1, flow.continuous_dim, dtype=DTYPE, generator=g).to(state.device)
+    elif isinstance(learner, JointLearner):
+        eps = torch.randn(1, flow.continuous_dim, dtype=DTYPE, generator=g).to(state.device)
+        return learner.decode(state, eps, steps, *stages)[0].cpu().numpy().reshape(chunk,-1)
+    elif isinstance(learner, JointSDELearner):
+        return learner.sample(state, steps, *stages, generator=g)[0].cpu().numpy().reshape(chunk,-1)
+    elif isinstance(learner, TwoStageLearner):
+        if stages[0]:
+            z = learner.actor.sample(state_features(flow, state), generator=g)
+        else:
+            z = torch.randn(1, flow.continuous_dim, dtype=DTYPE, generator=g).to(state.device)
+        return learner.compose(state, z, steps, stages[1])[0].cpu().numpy().reshape(chunk,-1)
     else:
         z = learner.actor.sample(state_features(flow, state), generator=g)
     a = flow.decode(state, z, steps)
@@ -285,42 +767,118 @@ def run_chunk(env, s, plan, gamma):
     return ns, total, done, gamma**n, n, raw, success
 
 
-def evaluate(cfg, base, learner, episodes, start_seed):
+def eval_arms(base, learner):
     """Paired arms on the same starts and noise: bc (BC, prior noise); reshaped (dual only: corrected
-    flow, prior noise); steer_only (gated only: its DSRL action, correction off); dsrl (the trained
-    method: learned noise, plus the dual flow correction or the gated action correction)."""
-    gated = isinstance(learner, GatedLearner)
+    flow, prior noise; joint: noise stage off); steer_only (gated: its DSRL action, correction off; joint:
+    action stage off); dsrl (the trained method: learned noise, plus the dual flow correction or the gated
+    action correction; joint: both stages). joint_sde: bc_sde (BC through the stochastic chain, prior noise),
+    reshaped (corrected chain, prior noise), steer_only (learned noise, BC chain), dsrl (both). two_stage:
+    steer_only (stage 1 only), polish_only (stage 2 on BC's prior-noise action), dsrl (both).
+    Returns [(name, flow, prior, gate, stages)]."""
     arms = [('bc',base,True,False), ('dsrl',learner.flow,False,True)]
     if learner.flow is not base:
         arms.insert(1,('reshaped',learner.flow,True,False))
-    if gated:
+    if isinstance(learner, GatedLearner):
         arms.insert(1,('steer_only',learner.flow,False,False))
-    modules = (base,learner.flow,learner.actor,learner.action_critic,learner.noise_critic)+((learner.residual,) if gated else ())
+    stages = {}
+    if isinstance(learner, JointLearner):
+        arms = [('bc',base,True,False), ('reshaped',base,False,False), ('steer_only',base,False,False), ('dsrl',base,False,False)]
+        stages = dict(reshaped=(False, True), steer_only=(True, False))
+    if isinstance(learner, JointSDELearner):
+        arms = [('bc',base,True,False), ('bc_sde',base,False,False), ('reshaped',base,False,False),
+                ('steer_only',base,False,False), ('dsrl',base,False,False)]
+        stages = dict(bc_sde=(False, False), reshaped=(False, True), steer_only=(True, False))
+    if isinstance(learner, TwoStageLearner):
+        arms = [('bc',base,True,False), ('steer_only',base,False,False), ('polish_only',base,False,False), ('dsrl',base,False,False)]
+        stages = dict(steer_only=(True, False), polish_only=(False, True))
+    return [arm+(stages.get(arm[0], (True, True)),) for arm in arms]
+
+
+def eval_modules(base, learner):
+    """Every module evaluation reads (fingerprinted before and after, and in each evaluation worker)."""
+    extra = ((learner.joint,) if isinstance(learner, JointLearner) else
+             (learner.actor,learner.correction) if isinstance(learner, JointSDELearner) else (learner.actor,learner.noise_critic))
+    return ((base,learner.flow,learner.action_critic)+extra+((learner.residual,) if isinstance(learner, GatedLearner) else ())
+            +((learner.corrector,) if isinstance(learner, TwoStageLearner) else ()))
+
+
+def run_episodes(cfg, learner, arm, seeds):
+    """Episodes of one arm in a fresh environment; each episode is fixed by its seed (start and noise).
+    Returns the rows and, for GatedLearner, the [gate open, decisions] counts of these episodes."""
+    name, flow, prior, gate, stages = arm
+    if isinstance(learner, GatedLearner):
+        learner.gate_counts = [0, 0]
+    env, rows = Task(cfg), []
+    try:
+        for nseed in seeds:
+            s = env.reset(nseed)
+            initial = s.tolist()
+            g = torch.Generator().manual_seed(nseed+100000)
+            done, ret, success, steps = False, 0., False, 0
+            while not done:
+                plan = act(flow,learner,s,g,cfg['learner']['flow_steps'],prior,chunk=cfg['chunk'],gate=gate,stages=stages)
+                s, _, done, _, n, raw, hit = run_chunk(env,s,plan,cfg['learner']['gamma'])
+                ret += raw; steps += n; success |= hit
+            rows.append(dict(seed=nseed,success=success,return_sum=ret,steps=steps,initial_state=initial))
+    finally:
+        env.close()
+    return rows, list(getattr(learner, 'gate_counts', [0, 0]))
+
+
+_EVAL_WORKER = None
+
+
+def _eval_worker_init(cfg, flow_path, checkpoint, device, expected):
+    """Evaluation worker: rebuilds the trained learner from its saved checkpoint and checks it is the same."""
+    global _EVAL_WORKER
+    torch.set_num_threads(1)
+    base, _ = load_bc(flow_path, device)
+    ck = torch.load(checkpoint, map_location='cpu', weights_only=False)
+    learner = make_learner(base, cfg['learner'], ck['method']); learner.load_state_dict(ck['learner'])
+    if [fingerprint(m) for m in eval_modules(base, learner)] != expected:
+        raise RuntimeError('Evaluation worker did not reproduce the evaluated learner')
+    _EVAL_WORKER = (cfg, learner, {arm[0]: arm for arm in eval_arms(base, learner)})
+
+
+def _eval_worker_run(job):
+    name, seeds = job
+    cfg, learner, arms = _EVAL_WORKER
+    return name, run_episodes(cfg, learner, arms[name], seeds)
+
+
+def evaluate(cfg, base, learner, episodes, start_seed, workers=1, source=None):
+    """Held-out evaluation of every arm of eval_arms. workers > 1 runs (arm, episode block) jobs in that many
+    spawned processes, each rebuilding the learner from source = (BC flow path, learner checkpoint path);
+    episodes are seeded individually, so the result does not depend on the split."""
+    arms = eval_arms(base, learner)
+    modules = eval_modules(base, learner)
     before = [fingerprint(m) for m in modules]
+    seeds = list(range(start_seed, start_seed+episodes))
+    runs = {arm[0]: ([], [0, 0]) for arm in arms}
+    if workers > 1:
+        flow_path, checkpoint = source
+        block = max(1, -(-len(seeds)*len(arms)//(4*workers)))
+        jobs = [(arm[0], seeds[i:i+block]) for arm in arms for i in range(0, len(seeds), block)]
+        context = multiprocessing.get_context('spawn')
+        with context.Pool(min(workers, len(jobs)), _eval_worker_init,
+                          (cfg, str(flow_path), str(checkpoint), str(base.mean.device), before)) as pool:
+            for name, (rows, counts) in pool.imap_unordered(_eval_worker_run, jobs):
+                runs[name][0].extend(rows)
+                runs[name][1][0] += counts[0]; runs[name][1][1] += counts[1]
+        for rows, _ in runs.values():
+            rows.sort(key=lambda r: r['seed'])
+    else:
+        for arm in arms:
+            runs[arm[0]] = run_episodes(cfg, learner, arm, seeds)
     result = {}
-    for name, flow, prior, gate in arms:
-        if gated:
-            learner.gate_counts = [0, 0]
-        env, rows = Task(cfg), []
-        try:
-            for ep in range(episodes):
-                nseed = start_seed+ep
-                s = env.reset(nseed)
-                initial = s.tolist()
-                g = torch.Generator().manual_seed(nseed+100000)
-                done, ret, success, steps = False, 0., False, 0
-                while not done:
-                    plan = act(flow,learner,s,g,cfg['learner']['flow_steps'],prior,chunk=cfg['chunk'],gate=gate)
-                    s, _, done, _, n, raw, hit = run_chunk(env,s,plan,cfg['learner']['gamma'])
-                    ret += raw; steps += n; success |= hit
-                rows.append(dict(seed=nseed,success=success,return_sum=ret,steps=steps,initial_state=initial))
-        finally:
-            env.close()
+    for name, flow, prior, gate, stages in arms:
+        rows, counts = runs[name]
+        assert [r['seed'] for r in rows] == seeds
         result[name] = dict(success_rate=float(np.mean([r['success'] for r in rows])),
                             mean_return=float(np.mean([r['return_sum'] for r in rows])), episodes=rows)
-        if gated and gate:
+        if isinstance(learner, GatedLearner) and gate:
             # Decisions where the correction was executed (both critics agreed it helps).
-            result[name]['gate_open'], result[name]['decisions'] = learner.gate_counts
+            result[name]['gate_open'], result[name]['decisions'] = counts
     assert before == [fingerprint(m) for m in modules]
     for name in result:
         assert [e['initial_state'] for e in result[name]['episodes']] == [e['initial_state'] for e in result['bc']['episodes']]
@@ -366,7 +924,7 @@ def train_bc(cfg, out, device):
     write(out/'bc.json',dict(history=history,data=manifest,config=cfg,provenance=provenance()))
 
 
-def train(cfg, flow_path, out, device, method, nseed):
+def train(cfg, flow_path, out, device, method, nseed, eval_workers=1):
     out.mkdir(parents=True,exist_ok=False)
     cfg = copy.deepcopy(cfg)
     seed(nseed)
@@ -421,7 +979,7 @@ def train(cfg, flow_path, out, device, method, nseed):
         checkpoint = dict(schema='flowq.light_rl.v1',config=cfg,seed=nseed,method=method,
                           learner=learner.state_dict(),flow_sha256=sha(flow_path),provenance=provenance())
         torch.save(checkpoint,out/'learner.pt')
-        ev = evaluate(cfg,base,learner,cfg['eval_episodes'],60000)
+        ev = evaluate(cfg,base,learner,cfg['eval_episodes'],60000,eval_workers,(flow_path,out/'learner.pt'))
         write(out/'heldout.json',ev)
         write(out/'summary.json',dict(config=cfg,method=method,seed=nseed,online_steps=online,
               warmup_steps=warmsteps,warmup_sha256=warmup_hash,updates=learner.updates,
@@ -435,12 +993,14 @@ def main():
     p.add_argument('command',choices=['bc','train','eval'])
     p.add_argument('--config',required=True); p.add_argument('--out',required=True)
     p.add_argument('--flow'); p.add_argument('--checkpoint')
-    p.add_argument('--method',choices=['dsrl','dual','dual_aware','gated'],default='dsrl'); p.add_argument('--seed',type=int,default=0)
+    p.add_argument('--method',choices=['dsrl','dual','dual_aware','gated','joint','joint_sde','joint_sde_reg','joint_sde_slow','two_stage'],default='dsrl'); p.add_argument('--seed',type=int,default=0)
     p.add_argument('--device',default='cuda'); p.add_argument('--threads',type=int,default=1)
+    p.add_argument('--eval_workers',type=int,default=1,help='processes for the held-out evaluation')
     a = p.parse_args(); torch.set_num_threads(a.threads)
+    if a.eval_workers < 1: raise ValueError('--eval_workers must be at least 1')
     cfg = json.loads(Path(a.config).read_text()); out = Path(a.out)
     if a.command == 'bc': train_bc(cfg,out,a.device)
-    elif a.command == 'train': train(cfg,a.flow,out,a.device,a.method,a.seed)
+    elif a.command == 'train': train(cfg,a.flow,out,a.device,a.method,a.seed,a.eval_workers)
     else:
         ck = torch.load(a.checkpoint,map_location='cpu',weights_only=False)
         if ck['schema'] != 'flowq.light_rl.v1' or ck['flow_sha256'] != sha(a.flow) or ck['config'] != cfg:
@@ -448,7 +1008,7 @@ def main():
         base,_ = load_bc(a.flow,a.device)
         learner = make_learner(base,cfg['learner'],ck['method']); learner.load_state_dict(ck['learner'])
         if out.exists(): raise FileExistsError(out)
-        write(out,evaluate(cfg,base,learner,cfg['eval_episodes'],60000))
+        write(out,evaluate(cfg,base,learner,cfg['eval_episodes'],60000,a.eval_workers,(a.flow,a.checkpoint)))
 
 
 if __name__ == '__main__': main()

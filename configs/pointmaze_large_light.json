@@ -1,0 +1,91 @@
+{
+  "task": "pointmaze_large",
+  "dataset": "D4RL/pointmaze/large-v2",
+  "chunk": 1,
+  "horizon": 800,
+  "bc": {
+    "hidden": 256,
+    "layers": 3,
+    "lr": 0.0003,
+    "updates": 10000,
+    "batch_size": 256
+  },
+  "warmup_episodes": 20,
+  "critic_warmup_updates": 1000,
+  "pretrain_updates": 1000,
+  "online_steps": 20000,
+  "utd": 1,
+  "batch_size": 128,
+  "eval_episodes": 50,
+  "learner": {
+    "hidden": 128,
+    "layers": 2,
+    "layer_norm": true,
+    "lr": 0.0003,
+    "gamma": 0.99,
+    "tau": 0.005,
+    "grad_clip": 10.0,
+    "kl_beta": 0.03,
+    "prior_fraction": 0.5,
+    "flow_steps": 8,
+    "train_flow_steps": 8,
+    "actor_mean_bound": 2.0,
+    "actor_std_min": 0.2,
+    "dual": {
+      "residual_bound": 0.5,
+      "flow_every": 5,
+      "flow_lr": 0.0003,
+      "flow_tau": 0.1,
+      "flow_samples": 32,
+      "flow_states": 32,
+      "demo_weight": 0.0,
+      "demo_batch": 128,
+      "correction_hidden": 128,
+      "correction_layers": 2,
+      "kl_cap": 1.0,
+      "kl_cap_start": 0.0,
+      "kl_ramp_updates": 1000,
+      "tau_min": 0.001,
+      "tau_max": 100.0
+    },
+    "gated": {
+      "bound": 0.2,
+      "hidden": 128,
+      "layers": 2,
+      "lr": 0.0003,
+      "l2": 1.0,
+      "margin": 0.0,
+      "update_every": 2
+    },
+    "joint": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "noise_bound": 2.0,
+      "residual_bound": 0.5,
+      "noise_steps": 4
+    },
+    "joint_sde": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "residual_bound": 0.5,
+      "sigma_max": 0.5,
+      "samples": 16
+    },
+    "two_stage": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "residual_bound": 0.5,
+      "radius": 0.5,
+      "candidates": 16,
+      "states": 32,
+      "kl_cap": 1.0,
+      "kl_cap_start": 0.0,
+      "kl_ramp_updates": 1000,
+      "tau_min": 0.001,
+      "tau_max": 100.0
+    }
+  }
+}

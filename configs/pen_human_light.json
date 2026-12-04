@@ -57,6 +57,36 @@
       "l2": 1.0,
       "margin": 0.0,
       "update_every": 2
+    },
+    "joint": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "noise_bound": 2.0,
+      "residual_bound": 0.5,
+      "noise_steps": 4
+    },
+    "joint_sde": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "residual_bound": 0.5,
+      "sigma_max": 0.5,
+      "samples": 16
+    },
+    "two_stage": {
+      "hidden": 256,
+      "layers": 3,
+      "lr": 0.0003,
+      "residual_bound": 0.5,
+      "radius": 0.5,
+      "candidates": 16,
+      "states": 32,
+      "kl_cap": 1.0,
+      "kl_cap_start": 0.0,
+      "kl_ramp_updates": 1000,
+      "tau_min": 0.001,
+      "tau_max": 100.0
     }
   }
 }

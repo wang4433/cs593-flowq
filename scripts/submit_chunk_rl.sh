@@ -14,6 +14,7 @@
 #   FLOW            frozen chunked BC checkpoint (default runs/chunk_bc/h4_wide/flow_50000.pt)
 #   TAG             config tag (default small)
 #   DSRL_TAG/DUAL_TAG  per-method config tag (default $TAG)
+#   SDE_TAG, SDE_SEEDS  joint_sde runs (configs/${TASK}_chunk_sde_$SDE_TAG.json, dirs sde_s<seed>); default none
 #   SEEDS           training seeds (default "0 1 2"); DSRL_SEEDS/DUAL_SEEDS override per method
 #                   (an empty string trains no run of that method)
 #   REUSE_DSRL      an earlier job's output dir; its finished dsrl_s<seed> runs for REUSE_DSRL_SEEDS
@@ -52,13 +53,16 @@ SEEDS=${SEEDS:-"0 1 2"}
 TAG=${TAG:-small}
 DSRL_TAG=${DSRL_TAG:-$TAG} DUAL_TAG=${DUAL_TAG:-$TAG}
 DSRL_SEEDS=${DSRL_SEEDS-$SEEDS} DUAL_SEEDS=${DUAL_SEEDS-$SEEDS}
+SDE_TAG=${SDE_TAG:-} SDE_SEEDS=${SDE_SEEDS:-}
 REUSE_DSRL=${REUSE_DSRL:-} REUSE_DSRL_SEEDS=${REUSE_DSRL_SEEDS:-}
 P=${SLURM_CPUS_PER_TASK:-16}  # CPUs of the job
 [ -f "$FLOW" ] || { echo "missing BC flow $FLOW"; exit 1; }
 for f in configs/${TASK}_chunk_dsrl_$DSRL_TAG.json configs/${TASK}_chunk_dual_$DUAL_TAG.json; do
   [ -f "$f" ] || { echo "missing config $f"; exit 1; }
 done
-runs=$(for s in $DSRL_SEEDS; do echo "dsrl $s $DSRL_TAG"; done; for s in $DUAL_SEEDS; do echo "dual $s $DUAL_TAG"; done)
+[ -z "$SDE_SEEDS" ] || [ -f configs/${TASK}_chunk_sde_$SDE_TAG.json ] || { echo "missing config configs/${TASK}_chunk_sde_$SDE_TAG.json"; exit 1; }
+runs=$(for s in $DSRL_SEEDS; do echo "dsrl $s $DSRL_TAG"; done; for s in $DUAL_SEEDS; do echo "dual $s $DUAL_TAG"; done
+       for s in $SDE_SEEDS; do echo "sde $s $SDE_TAG"; done)
 NRUNS=$(echo "$runs" | grep -c .)
 [ "$NRUNS" -le "$P" ] || { echo "more training runs than CPUs ($P)"; exit 1; }
 T=$(( NRUNS > 0 ? P / NRUNS : 1 ))   # torch threads per training run: the CPUs split evenly
@@ -112,7 +116,7 @@ echo "$runs" | grep . | FLOWQ_TORCH_THREADS=$T OMP_NUM_THREADS=$T MKL_NUM_THREAD
     --device $DEVICE --out $OUT/$0_s$1 > $OUT/$0_s$1.log 2>&1 || echo "train failed: $0 s$1"'
 
 stamp "held-out paired evaluation (seeds 60000-60199) of runs without one"
-for d in "$OUT"/dsrl_s* "$OUT"/dual_s*; do [ -d "$d" ] && [ ! -f "$d/heldout.json" ] && basename "$d"; done \
+for d in "$OUT"/dsrl_s* "$OUT"/dual_s* "$OUT"/sde_s*; do [ -d "$d" ] && [ ! -f "$d/heldout.json" ] && basename "$d"; done \
   | xargs -r -P "$P" -L 1 bash -c '
   [ -f $OUT/$0/chunk_rl.pt ] && $PY -m flowq.chunk_rl eval --checkpoint $OUT/$0/chunk_rl.pt --flow $FLOW \
     --episodes 200 --seed 60000 --device $DEVICE --out $OUT/$0/heldout.json > $OUT/$0.heldout.log 2>&1 \

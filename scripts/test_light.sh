@@ -23,7 +23,7 @@ fi
 DEVICE=${DEVICE:-cuda}
 export PYTHONPATH=.:tests_light OMP_NUM_THREADS=1 SDL_VIDEODRIVER=dummy
 echo "repo $ROOT | python $PY | device $DEVICE"
-"$PY" -m unittest test_light -v
+"$PY" -m unittest test_light test_chain_objective -v
 if [ "$DEVICE" = cuda ]; then
 # Also exercise a CUDA update with the actual production dimensions for each task.
 "$PY" - <<'PY'

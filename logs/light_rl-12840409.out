@@ -1,0 +1,3 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task walker2d_medium | methods dsrl dual_aware joint_sde joint_sde_slow | device cuda | seeds 0 1 2 | out runs/light_walker2d_medium_12840409 | eval workers 2 per run 
+NVIDIA A100-SXM4-40GB
+At least one run failed; inspect individual logs

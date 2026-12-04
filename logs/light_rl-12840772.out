@@ -1,0 +1,2 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task hopper_medium | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_hopper_medium_12840772 | eval workers 3 per run | reused BC runs/light_hopper_medium_12840408/bc/flow.pt | baseline runs/light_hopper_medium_12840408
+NVIDIA A100-SXM4-40GB

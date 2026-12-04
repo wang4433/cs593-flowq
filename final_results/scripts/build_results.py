@@ -1,7 +1,9 @@
 """Build final_results/tables/results_tables.md and final_results/tables/*.csv from the runs' held-out evaluations.
 
-Methods: BC, DSRL, dual (correction trained on random noise), dual_aware (correction trained on DSRL's noise),
-gated (light tasks only), plus each dual's correction alone. All runs use the KL noise restraint.
+Main results: BC, DSRL and Dual RL. Dual = DSRL steering plus a bounded flow correction trained on candidates
+decoded from the noise the steering policy actually uses (code and config name: dual_aware, `candidates: actor`).
+Appendix A: the earlier dual version (correction trained on N(0, I) noise, `candidates: prior`) and Gated (light
+tasks). "Correction only" = a dual run's corrected flow with random noise and no steering.
 Every number is a held-out evaluation in the source job; within a job all methods share BC, starts and noise.
 Re-run any time from the repo root: python3 final_results/scripts/build_results.py (missing runs show as 'pending').
 """
@@ -14,40 +16,48 @@ from pathlib import Path
 RUNS = Path(__file__).resolve().parents[2]/'runs'   # <repo>/runs
 OUT = Path(__file__).resolve().parents[1]
 
-# (label, source dir, method dir prefix in that dir, arm)
-ROBOMIMIC_STATE = {   # success reward (+40), KL 3, sampled-gripper scoring; 3 seeds x 200 held-out starts
-    'Can':    [('BC', 'chunk_rl_12711426', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12711426', 'dsrl', 'dsrl'),
-               ('Dual', 'chunk_rl_12711426', 'dual', 'dsrl'), ('Dual, correction only', 'chunk_rl_12711426', 'dual', 'reshaped'),
-               ('dual_aware', 'chunk_rl_12829103', 'dual', 'dsrl'), ('dual_aware, correction only', 'chunk_rl_12829103', 'dual', 'reshaped')],
-    'Lift':   [('BC', 'chunk_rl_12764882', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12764882', 'dsrl', 'dsrl'),
-               ('Dual', 'chunk_rl_12764882', 'dual', 'dsrl'), ('Dual, correction only', 'chunk_rl_12764882', 'dual', 'reshaped'),
-               ('dual_aware', 'chunk_rl_12829104', 'dual', 'dsrl'), ('dual_aware, correction only', 'chunk_rl_12829104', 'dual', 'reshaped')],
-    'Square': [('BC', 'chunk_rl_12726860', 'dsrl', 'bc'), ('DSRL', 'chunk_rl_12726860', 'dsrl', 'dsrl'),
-               ('Dual', 'chunk_rl_12726860', 'dual', 'dsrl'), ('Dual, correction only', 'chunk_rl_12726860', 'dual', 'reshaped'),
-               ('dual_aware', 'chunk_rl_12829105', 'dual', 'dsrl'), ('dual_aware, correction only', 'chunk_rl_12829105', 'dual', 'reshaped')],
-}
-IMAGE = {   # ReinFlow image ReFlow BC (Lift: trained by us with ReinFlow's recipe); 3 seeds x 200 held-out starts
-    'Can (KL 3)':    [('BC', 'img_rl_12803904_can', 'dsrl', 'bc'), ('DSRL', 'img_rl_12803904_can', 'dsrl', 'dsrl'),
-                      ('dual_aware', 'img_rl_12803904_can', 'dual_aware', 'dsrl'), ('dual_aware, correction only', 'img_rl_12803904_can', 'dual_aware', 'reshaped')],
-    'Can (KL 0.1)':  [('BC', 'img_rl_12813854_can', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12813854_can', 'dsrl_kl01', 'dsrl'),
-                      ('dual_aware', 'img_rl_12813854_can', 'dual_aware_kl01', 'dsrl'), ('dual_aware, correction only', 'img_rl_12813854_can', 'dual_aware_kl01', 'reshaped')],
-    'Square (KL 3)': [('BC', 'img_rl_12803905_square', 'dsrl', 'bc'), ('DSRL', 'img_rl_12803905_square', 'dsrl', 'dsrl'),
-                      ('dual_aware', 'img_rl_12803905_square', 'dual_aware', 'dsrl'), ('dual_aware, correction only', 'img_rl_12803905_square', 'dual_aware', 'reshaped')],
-    'Square (KL 0.1)': [('BC', 'img_rl_12829315_square', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12829315_square', 'dsrl_kl01', 'dsrl'),
-                        ('dual_aware', 'img_rl_12829315_square', 'dual_aware_kl01', 'dsrl'), ('dual_aware, correction only', 'img_rl_12829315_square', 'dual_aware_kl01', 'reshaped')],
-    'Lift (KL 0.1)': [('BC', 'img_rl_12829207_lift', 'dsrl_kl01', 'bc'), ('DSRL', 'img_rl_12829207_lift', 'dsrl_kl01', 'dsrl'),
-                      ('dual_aware', 'img_rl_12829207_lift', 'dual_aware_kl01', 'dsrl'), ('dual_aware, correction only', 'img_rl_12829207_lift', 'dual_aware_kl01', 'reshaped')],
-}
-LIGHT_JOBS = {   # base (DSRL + dual), gated, dual_aware jobs; KL 0.03; 3 seeds x 50 held-out starts
-    'PushT': ('pusht', '12797031', '12798719', '12799619'), 'PointMaze U-Maze': ('pointmaze', '12797032', '12798720', '12799620'),
-    'PointMaze medium': ('pointmaze_medium', '12797741', '12798721', '12799621'), 'Adroit pen': ('pen_human', '12797742', '12798722', '12799622'),
-    'Adroit door': ('door_human', '12797743', '12798723', '12799623')}
+
+def arms(dsrl_job, dual_job, dual_dir='dual', dsrl_dir='dsrl'):
+    """(label, source dir, method dir in that dir, arm) for BC, DSRL, Dual and Dual's correction alone."""
+    return [('BC', dsrl_job, dsrl_dir, 'bc'), ('DSRL', dsrl_job, dsrl_dir, 'dsrl'),
+            ('Dual', dual_job, dual_dir, 'dsrl'), ('Dual, correction only', dual_job, dual_dir, 'reshaped')]
+
+
+# Robomimic state, beta = 3; success reward (+40), sampled-gripper scoring; 3 seeds x 200 held-out starts.
+# Dual's jobs reused the DSRL runs of the first job (same config, flow and held-out protocol).
+STATE = {'Can (β = 3)': arms('chunk_rl_12711426', 'chunk_rl_12829103'),
+         'Lift (β = 3)': arms('chunk_rl_12764882', 'chunk_rl_12829104'),
+         'Square (β = 3)': arms('chunk_rl_12726860', 'chunk_rl_12829105')}
+# Robomimic image; ReinFlow image ReFlow BC (Lift: trained by us with ReinFlow's recipe); 3 seeds x 200 starts.
+IMAGE = {'Can (β = 3)': arms('img_rl_12803904_can', 'img_rl_12803904_can', 'dual_aware'),
+         'Can (β = 0.1)': arms('img_rl_12813854_can', 'img_rl_12813854_can', 'dual_aware_kl01', 'dsrl_kl01'),
+         'Square (β = 3)': arms('img_rl_12803905_square', 'img_rl_12803905_square', 'dual_aware'),
+         'Square (β = 0.1)': arms('img_rl_12829315_square', 'img_rl_12829315_square', 'dual_aware_kl01', 'dsrl_kl01'),
+         'Lift (β = 0.1)': arms('img_rl_12829207_lift', 'img_rl_12829207_lift', 'dual_aware_kl01', 'dsrl_kl01')}
+# Light tasks; beta = 0.03; 3 seeds x 50 starts. Jobs: base (BC, DSRL, earlier dual), gated, Dual.
+LIGHT_JOBS = {'PushT': ('pusht', '12797031', '12798719', '12799619'),
+              'PointMaze U-Maze': ('pointmaze', '12797032', '12798720', '12799620'),
+              'PointMaze medium': ('pointmaze_medium', '12797741', '12798721', '12799621'),
+              'Adroit pen': ('pen_human', '12797742', '12798722', '12799622'),
+              'Adroit door': ('door_human', '12797743', '12798723', '12799623')}
 LIGHT_REF = {'PointMaze medium': (17.66, 361.05), 'Adroit pen': (137.93, 8820.51), 'Adroit door': (-45.81, 2940.58)}
-LIGHT = {name: [('BC', f'light_{t}_{b}', 'dsrl', 'bc'), ('DSRL', f'light_{t}_{b}', 'dsrl', 'dsrl'),
-                ('Dual', f'light_{t}_{b}', 'dual', 'dsrl'), ('Dual, correction only', f'light_{t}_{b}', 'dual', 'reshaped'),
-                ('dual_aware', f'light_{t}_{a}', 'dual_aware', 'dsrl'), ('dual_aware, correction only', f'light_{t}_{a}', 'dual_aware', 'reshaped'),
-                ('Gated', f'light_{t}_{g}', 'gated', 'dsrl')]
-         for name, (t, b, g, a) in LIGHT_JOBS.items()}
+LIGHT = {name: arms(f'light_{t}_{b}', f'light_{t}_{a}', 'dual_aware') for name, (t, b, g, a) in LIGHT_JOBS.items()}
+
+# Appendix A: the earlier dual version (prior-noise candidates) next to Dual, and Gated (light tasks).
+EARLIER_STATE = {task: [('BC', old, 'dsrl', 'bc'), ('DSRL', old, 'dsrl', 'dsrl'),
+                        ('Earlier dual', old, 'dual', 'dsrl'), ('Earlier dual, correction only', old, 'dual', 'reshaped'),
+                        ('Dual', new, 'dual', 'dsrl')]
+                 for task, old, new in (('Can (β = 3)', 'chunk_rl_12711426', 'chunk_rl_12829103'),
+                                        ('Lift (β = 3)', 'chunk_rl_12764882', 'chunk_rl_12829104'),
+                                        ('Square (β = 3)', 'chunk_rl_12726860', 'chunk_rl_12829105'))}
+EARLIER_LIGHT = {name: [('BC', f'light_{t}_{b}', 'dsrl', 'bc'), ('DSRL', f'light_{t}_{b}', 'dsrl', 'dsrl'),
+                        ('Earlier dual', f'light_{t}_{b}', 'dual', 'dsrl'),
+                        ('Earlier dual, correction only', f'light_{t}_{b}', 'dual', 'reshaped'),
+                        ('Dual', f'light_{t}_{a}', 'dual_aware', 'dsrl'), ('Gated', f'light_{t}_{g}', 'gated', 'dsrl')]
+                 for name, (t, b, g, a) in LIGHT_JOBS.items()}
+
+MAIN_PAIRS = (('Dual', 'DSRL'), ('DSRL', 'BC'), ('Dual', 'BC'), ('Dual, correction only', 'Dual'))
+APPENDIX_PAIRS = (('Earlier dual', 'DSRL'), ('Dual', 'Earlier dual'), ('Gated', 'DSRL'))
 
 
 def episodes(src, method, arm):
@@ -95,19 +105,18 @@ def fmt(x, d=3):
     return 'pending' if x is None else (f'{x:.{d}f}' if isinstance(x, float) else str(x))
 
 
-def build(domain, spec, refs=None):
+def build(section, domain, spec, comparisons, refs=None):
     rows, pairs = [], []
-    for task, arms in spec.items():
+    for task, task_arms in spec.items():
         ref = (refs or {}).get(task)
-        data = {label: episodes(src, m, arm) for label, src, m, arm in arms}
-        for label, src, m, arm in arms:
+        data = {label: episodes(src, m, arm) for label, src, m, arm in task_arms}
+        for label, src, m, arm in task_arms:
             e = data[label]
             r = row(e, ref) if e else {}
-            rows.append(dict(domain=domain, task=task, method=label, source=f'runs/{src}/{m}_s*', **r))
-        for a, b in (('dual_aware', 'DSRL'), ('Dual', 'DSRL'), ('dual_aware', 'Dual'), ('DSRL', 'BC'), ('Dual', 'BC'),
-                     ('dual_aware', 'BC'), ('Gated', 'DSRL')):
+            rows.append(dict(section=section, domain=domain, task=task, method=label, source=f'runs/{src}/{m}_s*', **r))
+        for a, b in comparisons:
             if data.get(a) and data.get(b):
-                pairs.append(dict(domain=domain, task=task, comparison=f'{a} vs {b}', **paired(data[a], data[b])))
+                pairs.append(dict(section=section, domain=domain, task=task, comparison=f'{a} vs {b}', **paired(data[a], data[b])))
     return rows, pairs
 
 
@@ -131,73 +140,131 @@ def md_table(rows, task_col='Task', light=False):
     return '\n'.join(lines)
 
 
-def md_pairs(pairs):
-    lines = ['| Domain | Task | Comparison | Starts solved only by first / only by second | p (sign test) | Steps on starts both solve (first - second) |',
-             '|---|---|---|---|---|---|']
+def md_steps(rows):
+    """Steps per successful episode, tasks x methods (corrections alone omitted)."""
+    rows = [r for r in rows if 'correction' not in r['method']]
+    tasks = list(dict.fromkeys(r['task'] for r in rows))
+    methods = list(dict.fromkeys(r['method'] for r in rows))
+    lines = ['| Task | ' + ' | '.join(methods) + ' |', '|---|' + '---|'*len(methods)]
+    for t in tasks:
+        cells = [fmt(next((r.get('steps_per_success') for r in rows if r['task'] == t and r['method'] == m), None), 0)
+                 for m in methods]
+        lines.append(f'| {t} | ' + ' | '.join(cells) + ' |')
+    return '\n'.join(lines)
+
+
+def md_pairs(pairs, measure='steps'):
+    """measure 'steps': mean step difference on starts both solve (robomimic); 'return': mean return difference
+    over all episodes (light tasks, whose episodes run to the time limit, so steps carry no information)."""
+    col = ('Steps on starts both solve (first − second)' if measure == 'steps'
+           else 'Return difference, all episodes (first − second)')
+    lines = [f'| Task | Comparison | Starts solved only by first / only by second | p (sign test) | {col} |',
+             '|---|---|---|---|---|']
     for p in pairs:
-        s = 'n/a' if p['steps_diff'] is None else f"{p['steps_diff']:+.1f} ± {p['steps_se']:.1f}"
-        lines.append(f"| {p['domain']} | {p['task']} | {p['comparison']} | {p['only_first']} / {p['only_second']} | {p['p']:.3f} | {s} |")
+        if measure == 'steps':
+            s = 'n/a' if p['steps_diff'] is None else f"{p['steps_diff']:+.1f} ± {p['steps_se']:.1f}"
+        else:
+            s = f"{p['return_diff']:+.2f} ± {p['return_se']:.2f}"
+        lines.append(f"| {p['task']} | {p['comparison']} | {p['only_first']} / {p['only_second']} | {p['p']:.3f} | {s} |")
     return '\n'.join(lines)
 
 
 def main():
     (OUT/'tables').mkdir(parents=True, exist_ok=True)
-    all_rows, all_pairs, md = [], [], {}
-    for domain, spec, refs in (('Robomimic (state)', ROBOMIMIC_STATE, None), ('Robomimic (image)', IMAGE, None),
-                               ('Light (PushT, D4RL)', LIGHT, LIGHT_REF)):
-        rows, pairs = build(domain, spec, refs)
-        all_rows += rows; all_pairs += pairs
-        md[domain] = (rows, pairs)
-    keys = ['domain', 'task', 'method', 'success', 'per_seed', 'episodes', 'mean_return', 'normalized', 'steps_per_success', 'source']
+    parts = {}
+    for key, section, domain, spec, comparisons, refs in (
+            ('state', 'main', 'Robomimic (state)', STATE, MAIN_PAIRS, None),
+            ('image', 'main', 'Robomimic (image)', IMAGE, MAIN_PAIRS, None),
+            ('light', 'main', 'Light (PushT, D4RL)', LIGHT, MAIN_PAIRS, LIGHT_REF),
+            ('a_state', 'appendix A', 'Robomimic (state)', EARLIER_STATE, APPENDIX_PAIRS, None),
+            ('a_light', 'appendix A', 'Light (PushT, D4RL)', EARLIER_LIGHT, APPENDIX_PAIRS, LIGHT_REF)):
+        parts[key] = build(section, domain, spec, comparisons, refs)
+    all_rows = [r for rows, _ in parts.values() for r in rows]
+    all_pairs = [p for _, pairs in parts.values() for p in pairs]
+    keys = ['section', 'domain', 'task', 'method', 'success', 'per_seed', 'episodes', 'mean_return', 'normalized',
+            'steps_per_success', 'source']
     with open(OUT/'tables/results.csv', 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=keys, extrasaction='ignore'); w.writeheader(); [w.writerow(r) for r in all_rows]
     with open(OUT/'tables/paired_comparisons.csv', 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(all_pairs[0]) if all_pairs else ['domain']); w.writeheader(); [w.writerow(p) for p in all_pairs]
-    steps = lambda dom: '\n'.join(f"| {r['task']} | {r['method']} | {fmt(r.get('steps_per_success'), 0)} |"
-                                  for r in md[dom][0] if 'correction' not in r['method'])
-    text = f"""# Final results: BC vs DSRL vs dual RL on frozen flow-matching BC policies
+        w = csv.DictWriter(f, fieldnames=list(all_pairs[0]) if all_pairs else ['section']); w.writeheader(); [w.writerow(p) for p in all_pairs]
+    text = f"""# Final results: BC vs DSRL vs Dual RL on frozen flow-matching BC policies
 
 Methods. **BC**: the frozen flow-matching BC policy (random noise). **DSRL**: learns which noise to feed the frozen
-BC flow. **Dual**: DSRL plus a learned correction of the flow, trained on random-noise candidates. **dual_aware**:
-dual whose correction trains on the noise DSRL actually uses. **Gated** (light tasks): DSRL plus a correction of its
-final action, executed only where both critics agree. "Correction only" = that method's flow correction with random
-noise and no steering. All methods use the KL noise restraint (weights below).
+BC flow. **Dual**: DSRL steering plus a bounded, learned correction of the flow, trained on candidates decoded from
+the noise the steering policy actually uses (code/config name `dual_aware`). "Dual, correction only" = Dual's
+corrected flow with random noise and no steering. Appendix A: the earlier dual version and the gated correction.
 
 Evaluation. Held-out starts: robomimic 3 training seeds x 200 starts (seeds 60000-60199) per method; light tasks
 3 x 50. Within each job every method is evaluated on the same starts and noise, and BC is re-evaluated alongside.
-Robomimic success reward (+40, gamma 0.997). KL weight: 3 (robomimic state, image "KL 3"), 0.1 (image "KL 0.1"),
-0.03 (light tasks).
+Robomimic success reward (+40, gamma 0.997). β = weight of the KL restraint of the noise policy; robomimic state
+uses β = 3, light tasks β = 0.03.
 
-## Robomimic, state observations (success rate)
+## Robomimic, state observations (success rate, β = 3)
 
-{md_table(md['Robomimic (state)'][0])}
+{md_table(parts['state'][0])}
 
 ## Robomimic, image observations (success rate)
 
-Image Square's BC differs between GPU types (0.36 on A30); compare within a row only.
+Image Square's BC differs between GPU types (0.36 on A30, 0.40 on A100); compare within a row only.
 
-{md_table(md['Robomimic (image)'][0], 'Task (noise restraint)')}
+{md_table(parts['image'][0])}
 
-## Light tasks: PushT and D4RL (KL 0.03)
+## Light tasks: PushT and D4RL (β = 0.03)
 
 PushT and PointMaze U-Maze: mean return (no PushT run reaches success; every U-Maze run always succeeds).
 Others: D4RL normalized score (success rate).
 
-{md_table(md['Light (PushT, D4RL)'][0], light=True)}
+{md_table(parts['light'][0], light=True)}
 
-## Steps per success (lower = faster)
+## Steps per successful episode, robomimic (lower = faster)
 
-| Task | Method | Steps |
-|---|---|---|
-{steps('Robomimic (state)')}
-{steps('Robomimic (image)')}
+State:
 
-## Paired comparisons (same held-out starts)
+{md_steps(parts['state'][0])}
 
-{md_pairs(all_pairs)}
+Image:
 
-Full numbers: results.csv (incl. per-seed successes, returns, sources) and tables/paired_comparisons.csv.
-Behaviour videos and filmstrips: media/ (scripts/render_media.sh). Regenerate this file: python3 scripts/build_results.py
+{md_steps(parts['image'][0])}
+
+## Paired comparisons on the same held-out starts
+
+### Robomimic, state
+
+{md_pairs(parts['state'][1])}
+
+### Robomimic, image
+
+{md_pairs(parts['image'][1])}
+
+### Light tasks
+
+{md_pairs(parts['light'][1], 'return')}
+
+## Appendix A: earlier dual version and gated correction
+
+**Earlier dual**: the correction trained on candidates from random N(0, I) noise rather than the steering policy's
+noise (config `candidates: prior`). **Gated** (light tasks): DSRL plus an action correction executed only where both
+critics agree it helps.
+
+### Robomimic, state (β = 3)
+
+{md_table(parts['a_state'][0])}
+
+Steps per success:
+
+{md_steps(parts['a_state'][0])}
+
+{md_pairs(parts['a_state'][1])}
+
+### Light tasks (β = 0.03)
+
+{md_table(parts['a_light'][0], light=True)}
+
+{md_pairs(parts['a_light'][1], 'return')}
+
+Full numbers: tables/results.csv (incl. per-seed successes, returns, sources) and tables/paired_comparisons.csv.
+Behaviour videos and filmstrips: media/ (scripts/render_media.sh). Regenerate this file from the repo root:
+python3 final_results/scripts/build_results.py
 """
     (OUT/'tables/results_tables.md').write_text(text)
     print(f"wrote {OUT/'tables/results_tables.md'}, {len(all_rows)} rows, {len(all_pairs)} paired comparisons; pending: "

@@ -1,0 +1,55 @@
+== 2026-12-03 23:20:50 state
+  robomimic_state_can start 60081: BC SUCCESS in 155 steps, DSRL SUCCESS in 150 steps, Dual SUCCESS in 108 steps
+  robomimic_state_can start 60040: BC SUCCESS in 123 steps, DSRL SUCCESS in 123 steps, Dual SUCCESS in 96 steps
+  robomimic_state_can start 60094: BC SUCCESS in 136 steps, DSRL SUCCESS in 134 steps, Dual SUCCESS in 110 steps
+  robomimic_state_lift start 60065: BC SUCCESS in 288 steps, DSRL SUCCESS in 112 steps, Dual SUCCESS in 37 steps
+  robomimic_state_lift start 60159: BC SUCCESS in 60 steps, DSRL SUCCESS in 86 steps, Dual SUCCESS in 41 steps
+  robomimic_state_lift start 60162: BC SUCCESS in 156 steps, DSRL SUCCESS in 44 steps, Dual SUCCESS in 33 steps
+  robomimic_state_square start 60021: skipped (replay: BC SUCCESS in 284 steps, DSRL SUCCESS in 252 steps, Dual fail in 500 steps)
+  robomimic_state_square start 60186: BC SUCCESS in 159 steps (replay differs from held-out), DSRL SUCCESS in 213 steps, Dual SUCCESS in 158 steps (replay differs from held-out)
+  robomimic_state_square start 60010: BC SUCCESS in 188 steps (replay differs from held-out), DSRL SUCCESS in 471 steps (replay differs from held-out), Dual SUCCESS in 116 steps (replay differs from held-out)
+  robomimic_state_square start 60104: BC SUCCESS in 152 steps (replay differs from held-out), DSRL SUCCESS in 168 steps, Dual SUCCESS in 115 steps
+== 2026-12-03 23:26:52 image
+Created environment with name PickPlaceCan
+Action size is 7
+Created environment with name PickPlaceCan
+Action size is 7
+Created environment with name PickPlaceCan
+Action size is 7
+  robomimic_image_can start 60162: BC SUCCESS in 205 steps, DSRL SUCCESS in 215 steps, Dual SUCCESS in 106 steps
+  robomimic_image_can start 60091: BC SUCCESS in 238 steps, DSRL SUCCESS in 219 steps, Dual SUCCESS in 137 steps
+  robomimic_image_can start 60017: BC SUCCESS in 244 steps (replay differs from held-out), DSRL SUCCESS in 231 steps (replay differs from held-out), Dual SUCCESS in 149 steps (replay differs from held-out)
+Created environment with name NutAssemblySquare
+Action size is 7
+Created environment with name NutAssemblySquare
+Action size is 7
+Created environment with name NutAssemblySquare
+Action size is 7
+  robomimic_image_square start 60128: BC SUCCESS in 278 steps, DSRL SUCCESS in 238 steps, Dual SUCCESS in 162 steps
+  robomimic_image_square start 60041: BC SUCCESS in 246 steps, DSRL SUCCESS in 259 steps, Dual SUCCESS in 191 steps
+  robomimic_image_square start 60181: BC SUCCESS in 252 steps, DSRL SUCCESS in 260 steps, Dual SUCCESS in 203 steps
+Created environment with name Lift
+Action size is 7
+Created environment with name Lift
+Action size is 7
+Created environment with name Lift
+Action size is 7
+  robomimic_image_lift start 60038: skipped (replay: BC fail in 300 steps)
+  robomimic_image_lift start 60082: BC SUCCESS in 86 steps (replay differs from held-out), DSRL SUCCESS in 65 steps (replay differs from held-out), Dual SUCCESS in 42 steps
+  robomimic_image_lift start 60115: skipped (replay: BC SUCCESS in 72 steps, DSRL SUCCESS in 73 steps, Dual fail in 300 steps)
+  robomimic_image_lift start 60032: BC SUCCESS in 56 steps, DSRL SUCCESS in 85 steps (replay differs from held-out), Dual SUCCESS in 35 steps (replay differs from held-out)
+  robomimic_image_lift start 60016: BC SUCCESS in 52 steps (replay differs from held-out), DSRL SUCCESS in 50 steps (replay differs from held-out), Dual SUCCESS in 34 steps (replay differs from held-out)
+== 2026-12-03 23:31:45 light
+  light_pusht: no held-out start that every method solves with Dual ahead; no media
+  light_pointmaze start 60000: BC SUCCESS, return 116.0, DSRL SUCCESS, return 171.0, Dual SUCCESS, return 235.0
+  light_pointmaze start 60049: BC SUCCESS, return 142.0, DSRL SUCCESS, return 171.0, Dual SUCCESS, return 235.0
+  light_pointmaze start 60004: BC SUCCESS, return 134.0, DSRL SUCCESS, return 175.0, Dual SUCCESS, return 233.0
+  light_pointmaze_medium start 60033: BC SUCCESS, return 23.0, DSRL SUCCESS, return 430.0, Dual SUCCESS, return 466.0
+  light_pointmaze_medium start 60000: BC SUCCESS, return 28.0, DSRL SUCCESS, return 376.0, Dual SUCCESS, return 403.0
+  light_pointmaze_medium start 60014: BC SUCCESS, return 21.0, DSRL SUCCESS, return 417.0, Dual SUCCESS, return 442.0
+  light_pen_human start 60013: BC SUCCESS, return 398.3, DSRL SUCCESS, return 280.1, Dual SUCCESS, return 11538.6
+  light_pen_human start 60030: BC SUCCESS, return 132.9, DSRL SUCCESS, return 304.5, Dual SUCCESS, return 10822.6
+  light_pen_human start 60046: BC SUCCESS, return 3855.5, DSRL SUCCESS, return 1065.2, Dual SUCCESS, return 11057.3
+  light_door_human: no held-out start that every method solves with Dual ahead; no media
+wrote /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/final_results/tables/results_tables.md, 97 rows, 73 paired comparisons; pending: 0
+== 2026-12-03 23:37:57 done

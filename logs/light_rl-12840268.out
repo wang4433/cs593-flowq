@@ -1,0 +1,261 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pointmaze | methods joint_sde_slow | device cuda | seeds 0 1 2 | out runs/light_pointmaze_12840268 | reused BC runs/light_pointmaze_12797032/bc/flow.pt | baseline runs/light_pointmaze_12797032
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "joint_sde_slow"
+  ],
+  "runs": [
+    {
+      "method": "joint_sde_slow",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "bc_sde": {
+          "success_rate": 0.98,
+          "mean_return": 106.0
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 114.46
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 142.84
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 152.46
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 160.86
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 110.46
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 174.98
+        }
+      }
+    },
+    {
+      "method": "joint_sde_slow",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "bc_sde": {
+          "success_rate": 0.98,
+          "mean_return": 106.0
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 114.86
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 150.18
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 165.62
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 160.26
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 113.88
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 181.24
+        }
+      }
+    },
+    {
+      "method": "joint_sde_slow",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "bc_sde": {
+          "success_rate": 0.98,
+          "mean_return": 106.0
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 114.66
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 151.24
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 164.04
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 164.14
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 112.36
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 182.7
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "joint_sde_slow",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "joint_sde_slow",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "joint_sde_slow",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "joint_sde_slow",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "joint_sde_slow",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "joint_sde_slow",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": null,
+  "baseline_run": "runs/light_pointmaze_12797032"
+}

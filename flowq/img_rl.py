@@ -42,6 +42,7 @@ from .dsrl import DSRLLearner, LatentActor, state_features
 from .dsrl_runner import device_info, resolve_device, validate_config as validate_dsrl
 from .dual import DualLearner
 from .flow import DTYPE, finite, fingerprint, freeze, generator_device, mlp, tensor
+from .joint_sde import JointSDEMixin, validate as validate_joint_sde
 from .rl import Critic
 from .runner import seed, write_json
 
@@ -102,6 +103,10 @@ def validate_config(cfg):
     dual = d.get('dual')
     if dual is not None and dual['demo_weight'] > 0:
         raise ValueError('The demonstration anchor is not supported for the image policy')
+    if d.get('joint_sde') is not None:
+        if dual is not None:
+            raise ValueError('joint_sde and dual are exclusive')
+        validate_joint_sde(d['joint_sde'])
 
 
 def euler_decode(velocity32, s, z, steps):
@@ -277,8 +282,23 @@ class ImageDualLearner(DualLearner, ImageDSRLLearner):
         self.init_correction_training()
 
 
+class ImageJointSDELearner(JointSDEMixin, ImageDSRLLearner):
+    """Stochastic joint generation policy (flowq/joint_sde.py) over the (H, 7) chunk. As in ReinFlow's
+    noisy fine-tuning chain, every intermediate mean is clamped to [-1, 1] and the final action is clamped."""
+    clamp_mean = True
+
+    def __init__(self, base, cfg):
+        ImageDSRLLearner.__init__(self, base, cfg)
+        self.init_joint_sde(cfg)
+
+    def squash(self, y):
+        return y.clamp(-1, 1)
+
+
 def make_learner(base, cfg):
     learner_cfg = dict(cfg['dsrl'], gamma=cfg['gamma'])
+    if cfg['dsrl'].get('joint_sde') is not None:
+        return ImageJointSDELearner(base, learner_cfg)
     if cfg['dsrl'].get('dual') is not None:
         return ImageDualLearner(base, learner_cfg)
     return ImageDSRLLearner(base, learner_cfg)
@@ -436,6 +456,11 @@ def act(flow, learner, state, generator, steps, baseline=False):
     """One (H, 7) normalized action chunk. baseline: prior noise from `generator` (CPU, so the noise
     stream is the same for every arm and device); otherwise the learner's latent actor."""
     s = tensor(state)[None].to(flow.mean.device)
+    if isinstance(baseline, tuple) or (baseline is False and hasattr(learner, 'sde')):
+        # joint_sde: baseline=(steer, correct) selects an ablation of the chain; False is the full policy
+        stages = baseline if isinstance(baseline, tuple) else (True, True)
+        plan = learner.sample(s, learner.sde_steps(), *stages, generator=generator)
+        return plan.reshape(flow.chunk, flow.action_dim).cpu().numpy(), None
     if baseline:
         z = torch.randn(1, flow.dim, dtype=s.dtype, device=generator_device(generator, s.device),
                         generator=generator).to(s.device)
@@ -454,10 +479,16 @@ def evaluate(cfg, base, learner, env=None):
     an arbitrary time. That wiped the training env's buffers (broken images) in job 12783249."""
     d, gamma = cfg['dsrl'], cfg['gamma']
     arms = [('bc', base, True)]
-    if learner.flow is not base:
-        arms.append(('reshaped', learner.flow, True))
-    arms.append(('dsrl', learner.flow, False))
-    modules = (base, learner.flow, learner.actor, learner.action_critic, learner.noise_critic, learner.target)
+    sde = hasattr(learner, 'sde')
+    if sde:   # joint_sde ablations: (steer, correct)
+        arms += [('bc_sde', base, (False, False)), ('reshaped', base, (False, True)),
+                 ('steer_only', base, (True, False)), ('dsrl', base, (True, True))]
+    else:
+        if learner.flow is not base:
+            arms.append(('reshaped', learner.flow, True))
+        arms.append(('dsrl', learner.flow, False))
+    modules = tuple(m for m in (base, learner.flow, learner.actor, learner.action_critic, learner.noise_critic,
+                                learner.target, learner.correction if sde else None) if m is not None)
     before, modes = [fingerprint(m) for m in modules], [m.training for m in modules]
     updates, np_state, result = learner.updates, np.random.get_state(), {}
     bc_starts, max_start_diff = {}, {}
@@ -640,7 +671,8 @@ def train(cfg, out, device='cpu'):
     assert all(not p.requires_grad and p.grad is None for p in base.parameters())
     assert learner.updates == d['critic_warmup_updates']+d['pretrain_updates']+decisions*d['utd']
     save_checkpoint(out/'img_rl.pt', cfg, bc_info, base, learner, warmup_steps+online_steps)
-    report = dict(algorithm=('Image chunk dual RL' if dual is not None else 'Image chunk DSRL'), chunk=base.chunk,
+    report = dict(algorithm=('Image chunk joint SDE' if d.get('joint_sde') is not None else
+                             'Image chunk dual RL' if dual is not None else 'Image chunk DSRL'), chunk=base.chunk,
         bc=bc_info, frozen_unchanged=True, config=cfg, flow_updates=getattr(learner, 'flow_updates', 0),
         warmup_env_steps=warmup_steps, online_env_steps=online_steps, online_decisions=decisions,
         training_env_steps=warmup_steps+online_steps, evaluation_env_steps=evaluation_steps,

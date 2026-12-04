@@ -1,0 +1,58 @@
+GPU: NVIDIA A100-SXM4-40GB | torch 2.5.1+cu124
+== 2026-12-03 15:56:58 unit tests
+Ran 41 tests in 42.981s
+
+OK
+== 2026-12-03 15:57:46 train (square on cuda, BC runs/chunk_bc/h4_wide/flow_50000.pt): dsrl seeds [0 1 2] (square_chunk_dsrl_succ40kkl01.json), dual seeds [0 1 2] (square_chunk_dual_awaresucc40kkl01.json), 2 threads per run on 16 CPUs
+== 2026-12-03 20:24:17 held-out paired evaluation (seeds 60000-60199) of runs without one
+== 2026-12-03 21:27:27 comparison
+Per-run evaluations (training seeds 30000+, 100 episodes) (known chunked BC = 70/100):
+  dsrl_s0  online= 10001  bc=67/100 dsrl=62/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s0  online= 20003  bc=67/100 dsrl=52/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s0  online= 30001  bc=67/100 dsrl=67/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s0  online= 40001  bc=67/100 dsrl=69/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s1  online= 10000  bc=67/100 dsrl=60/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s1  online= 20001  bc=67/100 dsrl=71/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s1  online= 30002  bc=67/100 dsrl=69/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s1  online= 40002  bc=67/100 dsrl=76/100  flow_updates=0  mean_update_s=0.103
+  dsrl_s2  online= 10002  bc=67/100 dsrl=63/100  flow_updates=0  mean_update_s=0.104
+  dsrl_s2  online= 20000  bc=67/100 dsrl=57/100  flow_updates=0  mean_update_s=0.104
+  dsrl_s2  online= 30000  bc=67/100 dsrl=56/100  flow_updates=0  mean_update_s=0.104
+  dsrl_s2  online= 40000  bc=67/100 dsrl=67/100  flow_updates=0  mean_update_s=0.104
+  dual_s0  online= 10001  bc=67/100 reshaped=60/100 dsrl=46/100  flow_updates=10434  mean_update_s=0.128
+  dual_s0  online= 20000  bc=67/100 reshaped=63/100 dsrl=61/100  flow_updates=10434  mean_update_s=0.128
+  dual_s0  online= 30003  bc=67/100 reshaped=74/100 dsrl=70/100  flow_updates=10434  mean_update_s=0.128
+  dual_s0  online= 40003  bc=67/100 reshaped=81/100 dsrl=75/100  flow_updates=10434  mean_update_s=0.128
+  dual_s1  online= 10003  bc=67/100 reshaped=62/100 dsrl=49/100  flow_updates=10418  mean_update_s=0.127
+  dual_s1  online= 20003  bc=67/100 reshaped=61/100 dsrl=38/100  flow_updates=10418  mean_update_s=0.127
+  dual_s1  online= 30003  bc=67/100 reshaped=69/100 dsrl=58/100  flow_updates=10418  mean_update_s=0.127
+  dual_s1  online= 40000  bc=67/100 reshaped=67/100 dsrl=59/100  flow_updates=10418  mean_update_s=0.127
+  dual_s2  online= 10003  bc=67/100 reshaped=50/100 dsrl=47/100  flow_updates=10418  mean_update_s=0.127
+  dual_s2  online= 20000  bc=67/100 reshaped=54/100 dsrl=49/100  flow_updates=10418  mean_update_s=0.127
+  dual_s2  online= 30001  bc=67/100 reshaped=57/100 dsrl=51/100  flow_updates=10418  mean_update_s=0.127
+  dual_s2  online= 40000  bc=67/100 reshaped=67/100 dsrl=65/100  flow_updates=10418  mean_update_s=0.127
+
+Held-out (seeds 60000-60199, 200 episodes) (known chunked BC = 150/200), pooled over seeds:
+  dsrl_s0  bc=147/200 dsrl=145/200  steered vs bc: gained 28, lost 30
+  dsrl_s1  bc=147/200 dsrl=155/200  steered vs bc: gained 37, lost 29
+  dsrl_s2  bc=147/200 dsrl=145/200  steered vs bc: gained 32, lost 34
+  dual_s0  bc=147/200 reshaped=168/200 dsrl=162/200  steered vs bc: gained 33, lost 18
+  dual_s1  bc=147/200 reshaped=127/200 dsrl=117/200  steered vs bc: gained 23, lost 53
+  dual_s2  bc=147/200 reshaped=139/200 dsrl=126/200  steered vs bc: gained 29, lost 50
+  pooled dsrl  bc        441/600 = 0.735
+  pooled dsrl  dsrl      445/600 = 0.742
+  pooled dual  bc        441/600 = 0.735
+  pooled dual  dsrl      405/600 = 0.675
+  pooled dual  reshaped  434/600 = 0.723
+
+Dual vs DSRL, steered arms on the same held-out starts (paired within each training seed):
+  dual_s0: dual-only successes 35, dsrl-only successes 18
+  dual_s1: dual-only successes 20, dsrl-only successes 58
+  dual_s2: dual-only successes 26, dsrl-only successes 45
+  all seeds: dual-only 81, dsrl-only 121
+
+Final flow correction (last logged update of each dual run):
+  dual_s0: flow_tau=0.1601 flow_kl_cap=1 flow_weight_kl=1 flow_displacement_mean=0.03657 flow_displacement_max=0.2972 flow_weight_ess=7.063
+  dual_s1: flow_tau=0.16 flow_kl_cap=1 flow_weight_kl=1 flow_displacement_mean=0.03792 flow_displacement_max=0.5209 flow_weight_ess=7.491
+  dual_s2: flow_tau=0.1517 flow_kl_cap=1 flow_weight_kl=1 flow_displacement_mean=0.03627 flow_displacement_max=0.3067 flow_weight_ess=7.328
+== 2026-12-03 21:27:29 done: runs/chunk_rl_12830872
