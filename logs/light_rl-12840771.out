@@ -1,2 +1,3 @@
 repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task halfcheetah_medium | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_halfcheetah_medium_12840771 | eval workers 3 per run | reused BC runs/light_halfcheetah_medium_12840407/bc/flow.pt | baseline runs/light_halfcheetah_medium_12840407
 NVIDIA A100-SXM4-40GB
+At least one run failed; inspect individual logs

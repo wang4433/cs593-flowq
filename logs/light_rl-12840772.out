@@ -1,2 +1,161 @@
 repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task hopper_medium | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_hopper_medium_12840772 | eval workers 3 per run | reused BC runs/light_hopper_medium_12840408/bc/flow.pt | baseline runs/light_hopper_medium_12840408
 NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage"
+  ],
+  "runs": [
+    {
+      "method": "two_stage",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 910.8804440183528
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 1326.4139050687074
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 923.564394431092
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1006.0094916584613
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 1146.3719151174673
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 1391.5920714318147
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1057.1458334645108
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 923.3998865171718
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 984.5163165360594
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 1392.75057115634
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1027.189814333376
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 1303.0399217669346
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1079.1666332684836
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": null,
+    "max": null
+  },
+  "baseline_run": "runs/light_hopper_medium_12840408"
+}

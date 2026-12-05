@@ -4,9 +4,18 @@ Research prototype extending Q2RL-style value estimation and action gating to
 frozen flow-matching imitation policies. Only the original Robomimic **Lift,
 Can and Square** tasks and PH demonstrations are used.
 
-The completed work is **stage 1: train and evaluate Flow BC**. Value estimation,
-likelihood/entropy and A/B/C runner code is implemented, but a trained-policy
-Q-gating pilot has not been run. No RL improvement is claimed.
+**Current status.** RL on top of the frozen flow BC has been run on Robomimic
+(state and image), PushT and D4RL tasks. Methods include DSRL noise steering,
+Dual RL and later one-policy and two-stage methods.
+- **Main methods:** results, videos and reproduction commands are in
+  [final_results/README.md](final_results/README.md).
+- **Everything else:** every method tried, its math, each iteration's change and
+  all results are in [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md).
+- **Running light tasks:** [docs/LIGHT_RL.md](docs/LIGHT_RL.md).
+
+The sections below describe the project's first stage: Flow BC on Robomimic, and
+the original Q2RL-style gating plan. That gating plan was implemented but never
+run (EXPERIMENT_LOG.md, Section 3.1).
 
 | Task | Closed-loop success | Evaluation horizon | Evaluation interactions | Record |
 |---|---:|---:|---:|---|

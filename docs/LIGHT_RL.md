@@ -148,10 +148,12 @@ Training starts only if the smoke test passes. With SLURM the output directory i
 |---|---|---|
 | `TASK` | required for `submit_light.sh` | `pusht`, `pointmaze`, `pointmaze_medium`, `pen_human` or `door_human` |
 | `DEVICE` | `cuda` | `cuda` or `cpu` (Apple MPS is not supported: the code uses float64) |
-| `METHODS` | `dsrl dual` | methods to train (`dsrl`, `dual`, `gated`) |
+| `METHODS` | `dsrl dual` | methods to train (`dsrl`, `dual`, `dual_aware`, `gated`, `joint`, `joint_sde`, `joint_sde_reg`, `joint_sde_slow`, `two_stage`, `two_stage_frozen`, `two_stage_alt`, `two_stage_combined`; see `EXPERIMENT_LOG.md`) |
 | `SEEDS` | `0 1 2` | training seeds; one run per method and seed, all started at once |
 | `FLOW` | (train a new BC) | existing BC checkpoint to reuse, e.g. `runs/light_pusht_X/bc/flow.pt` |
 | `BASELINE_RUN` | none | earlier run directory (same BC) whose runs join `comparison.json` |
+| `STAGE1_RUN` | none | run directory whose `dsrl_s<seed>/learner.pt` is the fixed stage 1 of `two_stage_frozen` (required for it) |
+| `EVAL_WORKERS` | ceil(CPUs / runs) | held-out evaluation processes per run (`submit_light.sh`) |
 | `PY` | `.venv-light/bin/python`, else `python3` | Python interpreter |
 | `FLOWQ_ROOT` | sbatch submit dir, else the scripts' parent | repository location |
 | `OUT` | `runs/light_<task>_<job id or local_timestamp>` | output directory |
@@ -200,7 +202,8 @@ Evaluation arms in `heldout.json`, all on the same 50 starts:
 | `bc` | frozen BC, random noise (the baseline) |
 | `dsrl` | the trained policy: learned noise through the run's flow. For a `dsrl_s*` run this is DSRL; for `dual_s*` and `gated_s*` runs it is the full method |
 | `reshaped` | dual runs only: corrected flow with random noise (the correction alone) |
-| `steer_only` | gated runs only: the run's own DSRL action with the correction switched off, same noise as `dsrl` |
+| `steer_only` | gated and two-stage runs: the run's own steered action with the correction switched off, same noise as `dsrl` |
+| `polish_only` | two-stage runs only: the gated correction applied to BC's random noise (the corrector alone) |
 
 To compare methods, use the `dsrl` arm of each method's runs, with `bc` as the baseline.
 For gated runs, `dsrl` vs `steer_only` shows exactly what the correction added or cost,

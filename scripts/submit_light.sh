@@ -17,11 +17,13 @@
 #   METHODS=gated FLOW=runs/light_pusht_X/bc/flow.pt BASELINE_RUN=runs/light_pusht_X TASK=pusht ...
 # Environment variables:
 #   TASK          configs/<TASK>_light.json (required): pusht, pointmaze, pointmaze_medium, pen_human, door_human
-#   METHODS       methods to train, default "dsrl dual" (also: dual_aware, gated, joint, joint_sde, joint_sde_reg, joint_sde_slow, two_stage)
+#   METHODS       methods to train, default "dsrl dual" (also: dual_aware, gated, joint, joint_sde, joint_sde_reg, joint_sde_slow, two_stage,
+#                 two_stage_frozen, two_stage_alt, two_stage_combined)
 #   DEVICE        cuda (default) | cpu
 #   SEEDS         training seeds, default "0 1 2" (one run per method and seed, all started at once)
 #   FLOW          existing BC checkpoint to reuse (skips BC training); default: train one in OUT/bc
 #   BASELINE_RUN  earlier run directory whose <method>_s<seed> runs (same BC) join the comparison
+#   STAGE1_RUN    run directory whose dsrl_s<seed>/learner.pt is stage 1 of two_stage_frozen (required for it)
 #   EVAL_WORKERS  held-out evaluation processes per run; default ceil(allocated CPUs / runs)
 #   PY            python to use; default .venv-light/bin/python if present, else python3
 #   FLOWQ_ROOT    repository; default the sbatch submission directory, else this script's parent
@@ -41,6 +43,7 @@ DEVICE=${DEVICE:-cuda}
 SEEDS=${SEEDS:-"0 1 2"}
 FLOW=${FLOW:-}
 BASELINE_RUN=${BASELINE_RUN:-}
+STAGE1_RUN=${STAGE1_RUN:-}
 CFG="configs/${TASK}_light.json"
 # Training is one sequential process per run; the held-out evaluation splits across the remaining CPUs.
 NRUNS=$(( $(wc -w <<< "$SEEDS") * $(wc -w <<< "$METHODS") ))
@@ -49,12 +52,18 @@ EVAL_WORKERS=${EVAL_WORKERS:-$(( (CPUS + NRUNS - 1) / NRUNS ))}
 [ -f "$CFG" ] || { echo "Missing $CFG"; exit 1; }
 [ -z "$FLOW" ] || [ -f "$FLOW" ] || { echo "Missing BC checkpoint FLOW=$FLOW"; exit 1; }
 [ -z "$BASELINE_RUN" ] || [ -d "$BASELINE_RUN" ] || { echo "Missing BASELINE_RUN=$BASELINE_RUN"; exit 1; }
+if [[ " $METHODS " == *" two_stage_frozen "* ]]; then
+  for seed in $SEEDS; do
+    [ -f "${STAGE1_RUN:?two_stage_frozen needs STAGE1_RUN}/dsrl_s${seed}/learner.pt" ] \
+      || { echo "Missing stage 1 $STAGE1_RUN/dsrl_s${seed}/learner.pt"; exit 1; }
+  done
+fi
 export PYTHONPATH="$ROOT" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export MINARI_DATASETS_PATH="$ROOT/data/light/minari" SDL_VIDEODRIVER=dummy
 OUT=${OUT:-runs/light_${TASK}_${SLURM_JOB_ID:-local_$(date +%Y%m%d_%H%M%S)}}
 echo "repo $ROOT | python $PY | task $TASK | methods $METHODS | device $DEVICE | seeds $SEEDS | out $OUT" \
      "| eval workers $EVAL_WORKERS per run" \
-     "${FLOW:+| reused BC $FLOW}${BASELINE_RUN:+ | baseline $BASELINE_RUN}"
+     "${FLOW:+| reused BC $FLOW}${BASELINE_RUN:+ | baseline $BASELINE_RUN}${STAGE1_RUN:+ | stage 1 $STAGE1_RUN}"
 mkdir -p "$OUT"
 # Capture the actual source and environment used, including uncommitted work.
 mkdir "$OUT/source"
@@ -73,8 +82,10 @@ fi
 pids=()
 for seed in $SEEDS; do
   for method in $METHODS; do
+    extra=()
+    [ "$method" = two_stage_frozen ] && extra=(--stage1 "$STAGE1_RUN/dsrl_s${seed}/learner.pt")
     "$PY" -m flowq.light_rl train --config "$CFG" --flow "$FLOW" --device "$DEVICE" \
-      --method "$method" --seed "$seed" --eval_workers "$EVAL_WORKERS" --out "$OUT/${method}_s${seed}" \
+      --method "$method" --seed "$seed" --eval_workers "$EVAL_WORKERS" --out "$OUT/${method}_s${seed}" "${extra[@]}" \
       > "$OUT/${method}_s${seed}.log" 2>&1 &
     pids+=("$!")
   done

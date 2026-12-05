@@ -15,13 +15,14 @@ correction that is applied only where both critics agree it helps; see GatedLear
 (one network both chooses the noise and corrects the flow, trained by one objective; see JointLearner)
 and 'joint_sde' (a stochastic generation chain: learned initial noise and stochastic, corrected flow
 steps, both credited by the same advantage-weighted chain likelihood; see JointSDELearner) and 'two_stage'
-(DSRL's noise actor plus a bounded action corrector toward better nearby BC actions, each trained on what
-the other does; see TwoStageLearner).
+(DSRL's noise actor plus a bounded action correction that is trained toward, and executed only on, improvements
+both critics verify; see TwoStageLearner).
 """
 import argparse
 import copy
 import importlib.metadata
 import json
+import math
 import multiprocessing
 from pathlib import Path
 import random
@@ -508,7 +509,245 @@ class JointSDELearner(ContinuousLearner):
 
 
 class TwoStageLearner(ContinuousLearner):
-    """Two stages of one policy, each trained knowing what the other does.
+    """Two stages of one policy: DSRL's noise actor, then a verified, bounded action correction.
+
+        y = f_BC(s, z) (frozen BC flow, before its tanh),  z ~ pi_w(.|s)          stage 1: DSRL's noise actor
+        Delta = r tanh(d(s, tanh y)),  executed a = tanh(y + g Delta)              stage 2: action corrector
+        g = 1[ I(s, y, Delta) > margin ]  (two_stage.gate; g = 1 without it)
+        I(s, y, delta) = min_k [Q_k(s, tanh(y + delta)) - Q_k(s, tanh y)] - lambda |delta|^2
+    I is the improvement of a correction over the unchanged action that both twin critics agree on, minus the
+    correction penalty lambda (two_stage.correction_penalty). The executed (gated) composite action is stored,
+    used as the TD next action and as the noise critic's teacher, and evaluated, so Q is the value of the
+    two-stage policy and stage 1 chooses noise for what stage 2 will make of it. The gate always uses the
+    online action critic; TD values use the target critic.
+    Stage 2 update, on stage 1's own samples z ~ pi_w: candidates the corrector can execute,
+        delta_0 = 0, delta_1 = Delta(s, y) (its current output), and delta_i = clip(c_i + sigma_i xi_i, -r, r)
+        around the current output and around 0 (sigma_i cycling over two_stage.candidate_scales),
+    are scored by I directly (delta_0 scores 0). If the best improves by more than the margin it is the
+    regression target, otherwise the target is zero: no verified improvement means no correction. There is
+    no absolute-noise penalty in stage 2; stage 1 keeps its KL(pi_w || N(0, I)).
+    Schedules (two_stage.schedule): 'frozen_stage1' (stage 1 loaded from a trained DSRL run and never
+    updated; train(stage1=...)), 'alternate' (blocks of block_updates policy updates, stage 1 first, each
+    stage trained while the other is held fixed), 'simultaneous' (both every update). The critics train
+    every update in every schedule, the noise critic on the current gated policy, so it is current when stage 1
+    resumes. The inactive network is snapshotted at each block start and checked unchanged at the block's end.
+    frozen_stage1 fixes the steering, not the executed policy: the corrector changes, and the online critic
+    changes which corrections the gate accepts (unlike the frozen-critic diagnostic).
+    Corrector exploration (two_stage.explore_fraction, explore_scale; default off): while collecting training
+    data, each decision with probability explore_fraction executes clip(Delta + explore_scale xi, -r, r) ungated,
+    so the critics learn the value of corrections the gate would not yet accept. TD targets, the noise-critic
+    teacher and evaluation always use the gated policy.
+    Config block learner.two_stage: hidden, layers, lr, residual_bound (r), candidates (M, including delta_0 and
+    delta_1), candidate_scales, states (replay states per corrector update), correction_penalty, margin, gate,
+    schedule, block_updates; optional explore_fraction, explore_scale, and combined (method two_stage_combined:
+    steer_mean_bound, explore_fraction, explore_scale).
+    """
+    SCHEDULES = ('frozen_stage1', 'alternate', 'simultaneous')
+
+    def __init__(self, base, cfg):
+        ContinuousLearner.__init__(self, base, cfg)   # actor and critics initialized exactly as DSRL's
+        j = self.two = cfg['two_stage']
+        for key in ('hidden', 'layers', 'states', 'block_updates'):
+            if type(j.get(key)) is not int or j[key] < 1:
+                raise ValueError(f'Invalid two_stage setting: {key}')
+        if type(j.get('candidates')) is not int or j['candidates'] < 3:
+            raise ValueError('two_stage.candidates must be an integer >= 3')
+        for key in ('lr', 'residual_bound'):
+            if type(j.get(key)) not in (int, float) or not 0 < j[key] < float('inf'):
+                raise ValueError(f'Invalid two_stage setting: {key}')
+        for key in ('correction_penalty', 'margin'):
+            if type(j.get(key)) not in (int, float) or not 0 <= j[key] < float('inf'):
+                raise ValueError(f'Invalid two_stage setting: {key}')
+        scales = j.get('candidate_scales')
+        if not (isinstance(scales, list) and scales and all(type(v) in (int, float) and v > 0 for v in scales)):
+            raise ValueError('two_stage.candidate_scales must be a list of positive numbers')
+        if type(j.get('gate')) is not bool or j.get('schedule') not in self.SCHEDULES:
+            raise ValueError('Invalid two_stage gate or schedule')
+        self.explore_fraction, self.explore_scale = j.get('explore_fraction', 0.), j.get('explore_scale', 0.)
+        if not (type(self.explore_fraction) in (int, float) and 0 <= self.explore_fraction <= 1
+                and type(self.explore_scale) in (int, float) and 0 <= self.explore_scale < float('inf')
+                and (self.explore_fraction == 0 or self.explore_scale > 0)):
+            raise ValueError('Invalid two_stage explore_fraction or explore_scale')
+        self.explore_counts = [0, 0]   # [explored, training decisions] (data collection only)
+        n, self.dim = base.obs_dim+1, base.continuous_dim
+        with torch.random.fork_rng(devices=[]):   # do not shift any later random stream
+            self.corrector = mlp(n+self.dim, self.dim, j['hidden'], j['layers'], cfg['layer_norm']).to(self.device)
+        last = [m for m in self.corrector.modules() if isinstance(m, nn.Linear)][-1]
+        nn.init.zeros_(last.weight); nn.init.zeros_(last.bias)   # Delta = 0: starts as DSRL
+        self.corrector_opt = torch.optim.Adam(self.corrector.parameters(), lr=j['lr'])
+        self.corrector_updates, self.policy_updates, self.stage1_updates, self.corrector_metrics = 0, 0, 0, {}
+        self.frozen_snapshot = None   # (name, parameters) of the network held fixed in the current block
+        # Evaluation counters (set by run_episodes): [executed, decisions, sum of predicted improvement of the
+        # executed correction, sum of executed action displacement, sum of the proposed correction's pessimistic
+        # gain (before the penalty), sum of its penalty].
+        self.counting, self.gate_counts = False, [0.]*6
+
+    def load_stage1(self, state):
+        """Stage 1 and the critics from a trained DSRL learner (same BC, seed and learner settings)."""
+        for name in ('actor', 'action_critic', 'noise_critic', 'target'):
+            getattr(self, name).load_state_dict(state[name])
+        for name in ('actor', 'action', 'noise'):
+            getattr(self, name+'_opt').load_state_dict(state[name+'_optimizer'])
+
+    def steps(self):
+        return self.cfg.get('train_flow_steps', self.cfg['flow_steps'])
+
+    @torch.no_grad()
+    def latent(self, states, z, steps):
+        """f_BC(s, z) before the tanh (Flow.decode's ODE)."""
+        return rk4(lambda t, y: self.flow.velocity(t, y, states), z, 0, 1, steps)
+
+    def delta(self, states, y):
+        return self.two['residual_bound']*torch.tanh(
+            self.corrector(torch.cat([state_features(self.flow, states), torch.tanh(y)], -1)))
+
+    @torch.no_grad()
+    def pessimistic_gain(self, states, y, delta):
+        """min_k [Q_k(s, tanh(y + delta)) - Q_k(s, tanh y)]: both twin critics must predict improvement."""
+        x = state_features(self.flow, states)
+        return (self.action_critic(x, torch.tanh(y+delta))-self.action_critic(x, torch.tanh(y))).min(0).values
+
+    def penalty(self, delta):
+        return self.two['correction_penalty']*delta.square().sum(-1)
+
+    @torch.no_grad()
+    def compose(self, states, z, steps, correct=True, explore=None):
+        """Executed action from noise z: BC's action, then (correct) stage 2's correction where it passes the gate.
+        explore (training data collection only): a generator; see the class docstring."""
+        y = self.latent(states, z, steps)
+        if correct:
+            d = self.delta(states, y)
+            if explore is not None and self.explore_fraction > 0:
+                r = self.two['residual_bound']
+                u = torch.rand(len(d), 1, dtype=d.dtype, generator=explore).to(d.device)
+                xi = torch.randn(d.shape, dtype=d.dtype, generator=explore).to(d.device)
+                ex = u < self.explore_fraction
+                tried = (d+self.explore_scale*xi).clamp(-r, r)
+                if self.two['gate']:
+                    d = d*(self.pessimistic_gain(states, y, d)-self.penalty(d) > self.two['margin'])[:, None].to(d.dtype)
+                self.explore_counts[0] += int(ex.sum()); self.explore_counts[1] += len(d)
+                d = torch.where(ex, tried, d)
+            elif self.two['gate'] or self.counting:
+                raw, pen = self.pessimistic_gain(states, y, d), self.penalty(d)
+                gain = raw-pen   # I(s, y, Delta)
+                ok = gain > self.two['margin'] if self.two['gate'] else torch.ones_like(gain, dtype=torch.bool)
+                d = d*ok[:, None].to(d.dtype)
+                if self.counting:
+                    moved = (torch.tanh(y+d)-torch.tanh(y)).norm(dim=-1)
+                    for i, v in enumerate((ok.sum(), len(ok), (gain*ok).sum(), moved.sum(), raw.sum(), pen.sum())):
+                        self.gate_counts[i] += float(v)
+            y = y+d
+        a = torch.tanh(y)
+        if (a.abs() >= 1).any():
+            raise FloatingPointError('Floating-point tanh saturation')
+        return a
+
+    @torch.no_grad()
+    def decoded_value(self, critic, states, z):
+        # DSRL's TD target and noise-critic teacher both read the executed (gated) composite action.
+        return self.action_value(critic, states, self.compose(states, z, self.steps()))
+
+    def update_corrector(self, states):
+        j, m, steps = self.two, self.two['candidates'], self.steps()
+        r, lam = j['residual_bound'], j['correction_penalty']
+        s = states[:j['states']]   # replay batches are uniform, so the first rows are a random subset
+        n = len(s)
+        with torch.no_grad():
+            x = state_features(self.flow, s)
+            z = self.actor.sample(x)
+            y = self.latent(s, z, steps)
+            current = self.delta(s, y)
+            k = m-2
+            idx = torch.arange(k, device=y.device)
+            scales = torch.tensor(j['candidate_scales'], dtype=y.dtype, device=y.device)[idx % len(j['candidate_scales'])]
+            centers = torch.where((idx % 2 == 0)[None, :, None], current[:, None], torch.zeros_like(current)[:, None])
+            local = (centers+scales[None, :, None]*torch.randn(n, k, self.dim, dtype=y.dtype, device=y.device)).clamp(-r, r)
+            cand = torch.cat([torch.zeros_like(current)[:, None], current[:, None], local], 1)   # (n, m, dim)
+            xr = x.repeat_interleave(m, 0)
+            q = self.action_critic(xr, torch.tanh(y.repeat_interleave(m, 0)+cand.reshape(-1, self.dim))).reshape(-1, n, m)
+            raw = (q-q[..., :1]).min(0).values   # pessimistic gain over delta_0 (per critic, then min)
+            pen = lam*cand.square().sum(-1)
+            gain = raw-pen   # gain[:, 0] = 0
+            best, arg = gain[:, 1:].max(-1)
+            rows = torch.arange(n, device=y.device)
+            improves = best > j['margin']
+            target = torch.where(improves[:, None], cand[rows, arg+1], torch.zeros_like(current))
+            # The current output is candidate 1, so gain[:, 1] is exactly the gate's verdict on it.
+            ok = gain[:, 1] > j['margin']
+            moved = (torch.tanh(y+current)-torch.tanh(y)).norm(dim=-1)
+            mu = self.actor.distribution(x).mean
+            y_mu = self.latent(s, mu, steps)
+            shift = y_mu-self.latent(s, torch.zeros_like(mu), steps)
+            cos = torch.nn.functional.cosine_similarity(self.delta(s, y_mu), shift, dim=-1, eps=1e-12)
+        loss = (self.delta(s, y)-target).square().sum(-1).mean()
+        self._step(loss, self.corrector_opt, self.corrector, 'corrector loss')
+        self.corrector_updates += 1
+        okf = ok.to(DTYPE)
+        self.corrector_metrics = dict(
+            corrector_updates=self.corrector_updates, corrector_loss=loss.item(),
+            gate_rate=okf.mean().item(), executed_improvement=(gain[:, 1]*okf).mean().item(),
+            improvement_when_executed=(gain[:, 1][ok].mean().item() if ok.any() else None),
+            displacement_when_executed=(moved[ok].mean().item() if ok.any() else None),
+            target_nonzero=improves.to(DTYPE).mean().item(), best_candidate_improvement=best.mean().item(),
+            # I = gain - penalty, separately, for the current output and the best candidate (scale check)
+            proposed_gain=raw[:, 1].mean().item(), proposed_penalty=pen[:, 1].mean().item(),
+            best_candidate_gain=raw[rows, arg+1].mean().item(), best_candidate_penalty=pen[rows, arg+1].mean().item(),
+            stage_cosine=cos.mean().item())
+
+    def check_frozen(self):
+        """The network held fixed during the block that just ended must be bit-identical to its snapshot."""
+        if self.frozen_snapshot is not None:
+            name, params = self.frozen_snapshot
+            if any(not torch.equal(a, b) for a, b in zip(params, getattr(self, name).parameters())):
+                raise RuntimeError(f'two_stage: {name} changed during a block in which it was held fixed')
+        self.frozen_snapshot = None
+
+    def update(self, batch, train_actor=True):
+        if not train_actor:   # critic warmup: critics only
+            return dict(super().update(batch, False), **self.corrector_metrics)
+        # k counts actor-enabled updates only (critic warmup excluded); blocks are block_updates of them.
+        schedule, k = self.two['schedule'], self.policy_updates
+        self.policy_updates += 1
+        if schedule == 'frozen_stage1':
+            stage1, stage2 = False, True
+        elif schedule == 'alternate':
+            stage1 = (k//self.two['block_updates']) % 2 == 0
+            stage2 = not stage1
+        else:
+            stage1 = stage2 = True
+        if k % self.two['block_updates'] == 0:   # block start: verify the last block's fixed network, snapshot the next
+            self.check_frozen()
+            if stage1 != stage2:
+                name = 'actor' if stage2 else 'corrector'
+                self.frozen_snapshot = (name, [p.detach().clone() for p in getattr(self, name).parameters()])
+        metrics = super().update(batch, stage1)   # critics and noise critic always; the noise actor only in its turn
+        self.stage1_updates += stage1
+        if stage2:
+            self.update_corrector(batch[0].to(self.device, non_blocking=True))
+        if self.explore_fraction > 0:
+            metrics['explored_fraction'] = self.explore_counts[0]/max(self.explore_counts[1], 1)
+        return dict(metrics, training_stage=3 if stage1 and stage2 else 1 if stage1 else 2,
+                    stage1_updates=self.stage1_updates, **self.corrector_metrics)
+
+    def state_dict(self):
+        self.check_frozen()   # the final, possibly partial, block
+        state = super().state_dict()
+        state.update(corrector=self.corrector.state_dict(), corrector_optimizer=self.corrector_opt.state_dict(),
+                     corrector_updates=self.corrector_updates, policy_updates=self.policy_updates,
+                     stage1_updates=self.stage1_updates)
+        return state
+
+    def load_state_dict(self, state):
+        super().load_state_dict(state)
+        self.corrector.load_state_dict(state['corrector'])
+        self.corrector_opt.load_state_dict(state['corrector_optimizer'])
+        self.corrector_updates, self.policy_updates = state['corrector_updates'], state['policy_updates']
+        self.stage1_updates = state['stage1_updates']
+
+
+class TwoStageV1Learner(TwoStageLearner):
+    """SUPERSEDED first version of two_stage (configs whose two_stage block has 'radius'); kept only so its runs
+    can still be evaluated. Two stages of one policy, each trained knowing what the other does.
 
         y = f_BC(s, z) (frozen BC flow, before its tanh),  z ~ pi_w(.|s)    stage 1: DSRL's noise actor
         a = tanh(y + Delta(s, tanh y)),  Delta = r tanh(d(s, tanh y))       stage 2: bounded action corrector
@@ -615,22 +854,37 @@ class TwoStageLearner(ContinuousLearner):
             stage_cosine=cos.mean().item(), stage1_shift_norm=shift.norm(dim=-1).mean().item())
 
     def update(self, batch, train_actor=True):
-        metrics = super().update(batch, train_actor)   # DSRL: critic, noise critic (composite teacher), actor
+        metrics = ContinuousLearner.update(self, batch, train_actor)   # DSRL: critic, noise critic (composite teacher), actor
         if train_actor:
             self.update_corrector(batch[0].to(self.device, non_blocking=True))
         return dict(metrics, **self.corrector_metrics)
 
     def state_dict(self):
-        state = super().state_dict()
+        state = ContinuousLearner.state_dict(self)
         state.update(corrector=self.corrector.state_dict(), corrector_optimizer=self.corrector_opt.state_dict(),
                      corrector_updates=self.corrector_updates)
         return state
 
     def load_state_dict(self, state):
-        super().load_state_dict(state)
+        ContinuousLearner.load_state_dict(self, state)
         self.corrector.load_state_dict(state['corrector'])
         self.corrector_opt.load_state_dict(state['corrector_optimizer'])
         self.corrector_updates = state['corrector_updates']
+
+
+def paired_summary(first, second):
+    """Paired comparison of two arms' episodes on the same starts: starts only each solves (exact two-sided
+    sign test) and the per-episode return difference (first - second)."""
+    if [e['seed'] for e in first] != [e['seed'] for e in second]:
+        raise ValueError('Arms were not evaluated on the same starts')
+    a = sum(x['success'] and not y['success'] for x, y in zip(first, second))
+    b = sum(y['success'] and not x['success'] for x, y in zip(first, second))
+    n = a+b
+    p = 1. if n == 0 else min(1., 2*sum(math.comb(n, i) for i in range(min(a, b)+1))/2**n)
+    d = np.array([x['return_sum']-y['return_sum'] for x, y in zip(first, second)])
+    return dict(only_first=a, only_second=b, sign_test_p=p, return_difference=float(d.mean()),
+                return_difference_se=float(d.std(ddof=1)/np.sqrt(len(d))) if len(d) > 1 else None,
+                episodes_better=int((d > 0).sum()), episodes_worse=int((d < 0).sum()))
 
 
 def make_learner(base, cfg, method):
@@ -639,7 +893,18 @@ def make_learner(base, cfg, method):
     if method == 'joint':
         return JointLearner(base, cfg)
     if method == 'two_stage':
-        return TwoStageLearner(base, cfg)
+        # 'radius' marks the superseded first version's config (runs started before the verified correction)
+        return (TwoStageV1Learner if 'radius' in cfg['two_stage'] else TwoStageLearner)(base, cfg)
+    if method in ('two_stage_frozen', 'two_stage_alt'):
+        # two_stage with stage 1 frozen (loaded from a trained DSRL run) or alternating blocks
+        schedule = 'frozen_stage1' if method == 'two_stage_frozen' else 'alternate'
+        return TwoStageLearner(base, dict(cfg, two_stage=dict(cfg['two_stage'], schedule=schedule)))
+    if method == 'two_stage_combined':
+        # Conservative steering (noise-actor mean within +-steer_mean_bound prior std, KL unchanged), corrector
+        # exploration during data collection, and alternating blocks.
+        c = cfg['two_stage']['combined']
+        return TwoStageLearner(base, dict(cfg, actor_mean_bound=c['steer_mean_bound'], two_stage=dict(
+            cfg['two_stage'], schedule='alternate', explore_fraction=c['explore_fraction'], explore_scale=c['explore_scale'])))
     if method == 'joint_sde':
         return JointSDELearner(base, cfg)
     if method == 'joint_sde_slow':
@@ -729,12 +994,13 @@ class Replay:
 
 
 @torch.no_grad()
-def act(flow, learner, s, g, steps, prior=False, *, chunk, gate=True, stages=(True, True)):
+def act(flow, learner, s, g, steps, prior=False, *, chunk, gate=True, stages=(True, True), explore=False):
     """One (chunk, action_dim) plan of normalized actions. For a GatedLearner with learned noise,
     gate=True executes the gated correction (the method); gate=False gives its plain DSRL action.
     For a JointLearner (prior=False), stages = (noise stage on, action stage on); eps is drawn from g
     exactly as BC's prior noise. For a JointSDELearner, stages = (learned initial noise, corrected steps).
-    For a TwoStageLearner, stages = (learned noise, else BC's prior noise drawn from g; stage 2 corrector)."""
+    For a TwoStageLearner, stages = (learned noise, else BC's prior noise drawn from g; stage 2 corrector);
+    explore (training data collection) applies its corrector exploration, drawn from g."""
     state = tensor(s)[None].to(flow.mean.device)
     if prior:
         z = torch.randn(1, flow.continuous_dim, dtype=DTYPE, generator=g).to(state.device)
@@ -748,7 +1014,8 @@ def act(flow, learner, s, g, steps, prior=False, *, chunk, gate=True, stages=(Tr
             z = learner.actor.sample(state_features(flow, state), generator=g)
         else:
             z = torch.randn(1, flow.continuous_dim, dtype=DTYPE, generator=g).to(state.device)
-        return learner.compose(state, z, steps, stages[1])[0].cpu().numpy().reshape(chunk,-1)
+        extra = dict(explore=g) if explore else {}
+        return learner.compose(state, z, steps, stages[1], **extra)[0].cpu().numpy().reshape(chunk,-1)
     else:
         z = learner.actor.sample(state_features(flow, state), generator=g)
     a = flow.decode(state, z, steps)
@@ -804,10 +1071,14 @@ def eval_modules(base, learner):
 
 def run_episodes(cfg, learner, arm, seeds):
     """Episodes of one arm in a fresh environment; each episode is fixed by its seed (start and noise).
-    Returns the rows and, for GatedLearner, the [gate open, decisions] counts of these episodes."""
+    Returns the rows and the learner's gate counters for these episodes (GatedLearner: [gate open, decisions];
+    TwoStageLearner: [executed, decisions, summed predicted improvement and displacement of executed corrections,
+    summed pessimistic gain and penalty of proposed corrections])."""
     name, flow, prior, gate, stages = arm
     if isinstance(learner, GatedLearner):
         learner.gate_counts = [0, 0]
+    if isinstance(learner, TwoStageLearner):
+        learner.gate_counts, learner.counting = [0.]*6, True
     env, rows = Task(cfg), []
     try:
         for nseed in seeds:
@@ -822,6 +1093,7 @@ def run_episodes(cfg, learner, arm, seeds):
             rows.append(dict(seed=nseed,success=success,return_sum=ret,steps=steps,initial_state=initial))
     finally:
         env.close()
+        learner.counting = False
     return rows, list(getattr(learner, 'gate_counts', [0, 0]))
 
 
@@ -831,17 +1103,22 @@ _EVAL_WORKER = None
 def _eval_worker_init(cfg, flow_path, checkpoint, device, expected):
     """Evaluation worker: rebuilds the trained learner from its saved checkpoint and checks it is the same."""
     global _EVAL_WORKER
-    torch.set_num_threads(1)
-    base, _ = load_bc(flow_path, device)
-    ck = torch.load(checkpoint, map_location='cpu', weights_only=False)
-    learner = make_learner(base, cfg['learner'], ck['method']); learner.load_state_dict(ck['learner'])
-    if [fingerprint(m) for m in eval_modules(base, learner)] != expected:
-        raise RuntimeError('Evaluation worker did not reproduce the evaluated learner')
-    _EVAL_WORKER = (cfg, learner, {arm[0]: arm for arm in eval_arms(base, learner)})
+    try:   # an exception here would make the pool respawn workers forever; report it from the first job instead
+        torch.set_num_threads(1)
+        base, _ = load_bc(flow_path, device)
+        ck = torch.load(checkpoint, map_location='cpu', weights_only=False)
+        learner = make_learner(base, cfg['learner'], ck['method']); learner.load_state_dict(ck['learner'])
+        if [fingerprint(m) for m in eval_modules(base, learner)] != expected:
+            raise RuntimeError('Evaluation worker did not reproduce the evaluated learner')
+        _EVAL_WORKER = (cfg, learner, {arm[0]: arm for arm in eval_arms(base, learner)})
+    except Exception as error:
+        _EVAL_WORKER = error
 
 
 def _eval_worker_run(job):
     name, seeds = job
+    if isinstance(_EVAL_WORKER, Exception):
+        raise RuntimeError(f'Evaluation worker failed to start: {_EVAL_WORKER!r}')
     cfg, learner, arms = _EVAL_WORKER
     return name, run_episodes(cfg, learner, arms[name], seeds)
 
@@ -854,7 +1131,7 @@ def evaluate(cfg, base, learner, episodes, start_seed, workers=1, source=None):
     modules = eval_modules(base, learner)
     before = [fingerprint(m) for m in modules]
     seeds = list(range(start_seed, start_seed+episodes))
-    runs = {arm[0]: ([], [0, 0]) for arm in arms}
+    runs = {arm[0]: ([], None) for arm in arms}
     if workers > 1:
         flow_path, checkpoint = source
         block = max(1, -(-len(seeds)*len(arms)//(4*workers)))
@@ -863,8 +1140,8 @@ def evaluate(cfg, base, learner, episodes, start_seed, workers=1, source=None):
         with context.Pool(min(workers, len(jobs)), _eval_worker_init,
                           (cfg, str(flow_path), str(checkpoint), str(base.mean.device), before)) as pool:
             for name, (rows, counts) in pool.imap_unordered(_eval_worker_run, jobs):
-                runs[name][0].extend(rows)
-                runs[name][1][0] += counts[0]; runs[name][1][1] += counts[1]
+                old_rows, old = runs[name]
+                runs[name] = (old_rows+rows, counts if old is None else [u+v for u, v in zip(old, counts)])
         for rows, _ in runs.values():
             rows.sort(key=lambda r: r['seed'])
     else:
@@ -876,6 +1153,13 @@ def evaluate(cfg, base, learner, episodes, start_seed, workers=1, source=None):
         assert [r['seed'] for r in rows] == seeds
         result[name] = dict(success_rate=float(np.mean([r['success'] for r in rows])),
                             mean_return=float(np.mean([r['return_sum'] for r in rows])), episodes=rows)
+        if isinstance(learner, TwoStageLearner) and not isinstance(learner, TwoStageV1Learner) and not prior and stages[1]:
+            done, total, gain, moved, raw, pen = counts
+            result[name].update(gate_open=done, decisions=total, gate_rate=done/max(total, 1),
+                                predicted_improvement_executed=gain/max(total, 1),
+                                predicted_improvement_when_executed=gain/max(done, 1),
+                                displacement_when_executed=moved/max(done, 1),
+                                proposed_gain=raw/max(total, 1), proposed_penalty=pen/max(total, 1))
         if isinstance(learner, GatedLearner) and gate:
             # Decisions where the correction was executed (both critics agreed it helps).
             result[name]['gate_open'], result[name]['decisions'] = counts
@@ -924,7 +1208,7 @@ def train_bc(cfg, out, device):
     write(out/'bc.json',dict(history=history,data=manifest,config=cfg,provenance=provenance()))
 
 
-def train(cfg, flow_path, out, device, method, nseed, eval_workers=1):
+def train(cfg, flow_path, out, device, method, nseed, eval_workers=1, stage1=None):
     out.mkdir(parents=True,exist_ok=False)
     cfg = copy.deepcopy(cfg)
     seed(nseed)
@@ -932,11 +1216,22 @@ def train(cfg, flow_path, out, device, method, nseed, eval_workers=1):
     if ck['config']['task'] != cfg['task'] or ck['config']['chunk'] != cfg['chunk']:
         raise ValueError('BC task/chunk mismatch')
     learner = make_learner(base,cfg['learner'],method)
+    frozen_stage1 = isinstance(learner, TwoStageLearner) and learner.two['schedule'] == 'frozen_stage1'
+    if frozen_stage1 != (stage1 is not None):
+        raise ValueError('--stage1 (a trained DSRL learner.pt) is required by, and only used with, two_stage frozen_stage1')
+    if stage1 is not None:
+        ck1 = torch.load(stage1, map_location='cpu', weights_only=False)
+        plain = lambda c: {k: v for k, v in c['learner'].items() if not isinstance(v, dict)}
+        if (ck1.get('method') != 'dsrl' or ck1['seed'] != nseed or ck1['flow_sha256'] != sha(flow_path)
+                or plain(ck1['config']) != plain(cfg) or ck1['config']['task'] != cfg['task']):
+            raise ValueError('Stage-1 checkpoint must be a DSRL run with the same BC, seed, task and learner settings')
+        learner.load_stage1(ck1['learner'])
     # Same update RNG starts for both methods; extra dual updates will consume it later.
     seed(nseed+10)
     replay = Replay(nseed+1)
     frozen = fingerprint(base)
-    write(out/'config.json',dict(config=cfg,seed=nseed,method=method,flow_sha256=sha(flow_path),provenance=provenance()))
+    write(out/'config.json',dict(config=cfg,seed=nseed,method=method,flow_sha256=sha(flow_path),provenance=provenance(),
+                                 stage1=None if stage1 is None else dict(path=str(stage1),sha256=sha(Path(stage1)))))
     env = Task(cfg)
     if base.continuous_dim != cfg['chunk']*env.low.shape[0]:
         raise ValueError('BC action size does not match chunk x environment action size')
@@ -965,7 +1260,7 @@ def train(cfg, flow_path, out, device, method, nseed, eval_workers=1):
             online, decisions, ep, ep_return, ep_success = 0,0,0,0.,False
             s = env.reset(nseed+200000)
             while online < cfg['online_steps']:
-                plan = act(learner.flow,learner,s,g,cfg['learner']['flow_steps'],chunk=cfg['chunk'])
+                plan = act(learner.flow,learner,s,g,cfg['learner']['flow_steps'],chunk=cfg['chunk'],explore=True)
                 ns,r,done,discount,n,raw,hit = run_chunk(env,s,plan,cfg['learner']['gamma'])
                 replay.add(s,plan.flatten(),scale*r,ns,done,discount); s = ns
                 online += n; decisions += 1; ep_return += raw; ep_success |= hit
@@ -981,9 +1276,13 @@ def train(cfg, flow_path, out, device, method, nseed, eval_workers=1):
         torch.save(checkpoint,out/'learner.pt')
         ev = evaluate(cfg,base,learner,cfg['eval_episodes'],60000,eval_workers,(flow_path,out/'learner.pt'))
         write(out/'heldout.json',ev)
+        extra = {}
+        if isinstance(learner, TwoStageLearner):
+            # Does the correction improve on steering alone (same starts, noise and stage 1)?
+            extra['paired_vs_steering'] = paired_summary(ev['dsrl']['episodes'], ev['steer_only']['episodes'])
         write(out/'summary.json',dict(config=cfg,method=method,seed=nseed,online_steps=online,
               warmup_steps=warmsteps,warmup_sha256=warmup_hash,updates=learner.updates,
-              flow_updates=getattr(learner,'flow_updates',0),frozen_unchanged=True,evaluation=ev))
+              flow_updates=getattr(learner,'flow_updates',0),frozen_unchanged=True,evaluation=ev,**extra))
     finally:
         env.close()
 
@@ -993,14 +1292,15 @@ def main():
     p.add_argument('command',choices=['bc','train','eval'])
     p.add_argument('--config',required=True); p.add_argument('--out',required=True)
     p.add_argument('--flow'); p.add_argument('--checkpoint')
-    p.add_argument('--method',choices=['dsrl','dual','dual_aware','gated','joint','joint_sde','joint_sde_reg','joint_sde_slow','two_stage'],default='dsrl'); p.add_argument('--seed',type=int,default=0)
+    p.add_argument('--method',choices=['dsrl','dual','dual_aware','gated','joint','joint_sde','joint_sde_reg','joint_sde_slow','two_stage','two_stage_frozen','two_stage_alt','two_stage_combined'],default='dsrl'); p.add_argument('--seed',type=int,default=0)
     p.add_argument('--device',default='cuda'); p.add_argument('--threads',type=int,default=1)
     p.add_argument('--eval_workers',type=int,default=1,help='processes for the held-out evaluation')
+    p.add_argument('--stage1',help='two_stage_frozen: trained DSRL learner.pt (same BC and seed) used as frozen stage 1')
     a = p.parse_args(); torch.set_num_threads(a.threads)
     if a.eval_workers < 1: raise ValueError('--eval_workers must be at least 1')
     cfg = json.loads(Path(a.config).read_text()); out = Path(a.out)
     if a.command == 'bc': train_bc(cfg,out,a.device)
-    elif a.command == 'train': train(cfg,a.flow,out,a.device,a.method,a.seed,a.eval_workers)
+    elif a.command == 'train': train(cfg,a.flow,out,a.device,a.method,a.seed,a.eval_workers,a.stage1)
     else:
         ck = torch.load(a.checkpoint,map_location='cpu',weights_only=False)
         if ck['schema'] != 'flowq.light_rl.v1' or ck['flow_sha256'] != sha(a.flow) or ck['config'] != cfg:

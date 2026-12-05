@@ -1,0 +1,255 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pointmaze | methods two_stage_combined | device cuda | seeds 0 1 2 | out runs/light_pointmaze_12843710 | eval workers 3 per run | reused BC runs/light_pointmaze_12797032/bc/flow.pt | baseline runs/light_pointmaze_12797032
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "two_stage_combined"
+  ],
+  "runs": [
+    {
+      "method": "two_stage_combined",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 138.74
+        },
+        "polish_only": {
+          "success_rate": 1.0,
+          "mean_return": 105.22,
+          "gate_open_fraction": 0.004933333333333333
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 138.68,
+          "gate_open_fraction": 0.0024
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 160.86
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 110.46
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 174.98
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 138.32
+        },
+        "polish_only": {
+          "success_rate": 1.0,
+          "mean_return": 105.54,
+          "gate_open_fraction": 0.004866666666666667
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 138.34,
+          "gate_open_fraction": 0.0036666666666666666
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 160.26
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 113.88
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 181.24
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "steer_only": {
+          "success_rate": 1.0,
+          "mean_return": 137.14
+        },
+        "polish_only": {
+          "success_rate": 1.0,
+          "mean_return": 106.44,
+          "gate_open_fraction": 0.0071333333333333335
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 137.48,
+          "gate_open_fraction": 0.0056
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 164.14
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 1.0,
+          "mean_return": 105.26
+        },
+        "reshaped": {
+          "success_rate": 1.0,
+          "mean_return": 112.36
+        },
+        "dsrl": {
+          "success_rate": 1.0,
+          "mean_return": 182.7
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": null,
+  "baseline_run": "runs/light_pointmaze_12797032"
+}

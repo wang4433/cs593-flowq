@@ -1,2 +1,179 @@
 repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pointmaze_large | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_pointmaze_large_12840769 | eval workers 3 per run | reused BC runs/light_pointmaze_large_12840373/bc/flow.pt | baseline runs/light_pointmaze_large_12840373
 NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage"
+  ],
+  "runs": [
+    {
+      "method": "two_stage",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "steer_only": {
+          "success_rate": 0.48,
+          "mean_return": 196.92,
+          "normalized_score": 42.15517340168438
+        },
+        "polish_only": {
+          "success_rate": 0.28,
+          "mean_return": 13.78,
+          "normalized_score": 2.2301671707245374
+        },
+        "dsrl": {
+          "success_rate": 0.5,
+          "mean_return": 230.76,
+          "normalized_score": 49.53238324582373
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "dsrl": {
+          "success_rate": 0.56,
+          "mean_return": 242.4,
+          "normalized_score": 52.0699341496589
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "steer_only": {
+          "success_rate": 0.6,
+          "mean_return": 210.56,
+          "normalized_score": 45.12872961545686
+        },
+        "polish_only": {
+          "success_rate": 0.38,
+          "mean_return": 20.28,
+          "normalized_score": 3.647184428020808
+        },
+        "dsrl": {
+          "success_rate": 0.52,
+          "mean_return": 194.86,
+          "normalized_score": 41.706087932448945
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "dsrl": {
+          "success_rate": 0.54,
+          "mean_return": 103.14,
+          "normalized_score": 21.710884418723726
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "steer_only": {
+          "success_rate": 0.46,
+          "mean_return": 166.56,
+          "normalized_score": 35.53661279683595
+        },
+        "polish_only": {
+          "success_rate": 0.36,
+          "mean_return": 19.98,
+          "normalized_score": 3.581783631530211
+        },
+        "dsrl": {
+          "success_rate": 0.44,
+          "mean_return": 190.96,
+          "normalized_score": 40.85587757807118
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.2,
+          "mean_return": 10.52,
+          "normalized_score": 1.5194785155267159
+        },
+        "dsrl": {
+          "success_rate": 0.38,
+          "mean_return": 153.0,
+          "normalized_score": 32.58049679546097
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": 3.549999952316284,
+    "max": 462.260009765625
+  },
+  "baseline_run": "runs/light_pointmaze_large_12840373"
+}

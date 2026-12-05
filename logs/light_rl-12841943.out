@@ -1,0 +1,276 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task walker2d_medium | methods two_stage_frozen two_stage_alt | device cuda | seeds 0 1 2 | out runs/light_walker2d_medium_12841943 | eval workers 2 per run | reused BC runs/light_walker2d_medium_12840409/bc/flow.pt | baseline runs/light_walker2d_medium_12840409 | stage 1 runs/light_walker2d_medium_12840409
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage_alt",
+    "two_stage_frozen"
+  ],
+  "runs": [
+    {
+      "method": "two_stage_alt",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 3920.8866264425105
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4493.0322125714865,
+          "gate_open_fraction": 0.049981067777357065
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3980.240892165538,
+          "gate_open_fraction": 0.03678814279643009
+        }
+      }
+    },
+    {
+      "method": "two_stage_frozen",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 2857.8127611411237
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4927.955368371527,
+          "gate_open_fraction": 0.32861046685190715
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3631.9647389352917,
+          "gate_open_fraction": 0.45742126423944607
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 2857.8127611411237
+        }
+      }
+    },
+    {
+      "method": "two_stage_alt",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 1285.0577676187986
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4616.149764692981,
+          "gate_open_fraction": 0.07229890411630586
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1200.3343564841643,
+          "gate_open_fraction": 0.09096217478751703
+        }
+      }
+    },
+    {
+      "method": "two_stage_frozen",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 930.3241075599129
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4947.426515111662,
+          "gate_open_fraction": 0.22939557262149846
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1969.0011800157124,
+          "gate_open_fraction": 0.39501059072722994
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 930.3241075599129
+        }
+      }
+    },
+    {
+      "method": "two_stage_alt",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 2230.2495142067896
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4930.256612558806,
+          "gate_open_fraction": 0.061955334526271756
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 1999.120438632969,
+          "gate_open_fraction": 0.07136326452047544
+        }
+      }
+    },
+    {
+      "method": "two_stage_frozen",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 3370.694527196417
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4439.397430681734,
+          "gate_open_fraction": 0.1849617080529125
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 4559.271075746555,
+          "gate_open_fraction": 0.28642987249544627
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3370.694527196417
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_alt",
+        "two_stage_frozen"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_alt",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_alt",
+        "two_stage_frozen"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_alt",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_alt",
+        "two_stage_frozen"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_alt",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": null,
+    "max": null
+  },
+  "baseline_run": "runs/light_walker2d_medium_12840409"
+}

@@ -1,2 +1,179 @@
 repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task antmaze_umaze | methods two_stage | device cuda | seeds 0 1 2 | out runs/light_antmaze_umaze_12840770 | eval workers 3 per run | reused BC runs/light_antmaze_umaze_12840374/bc/flow.pt | baseline runs/light_antmaze_umaze_12840374
 NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage"
+  ],
+  "runs": [
+    {
+      "method": "two_stage",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    },
+    {
+      "method": "two_stage",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 0.0,
+          "normalized_score": 0.0
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": 0.0,
+    "max": 452.19000244140625
+  },
+  "baseline_run": "runs/light_antmaze_umaze_12840374"
+}

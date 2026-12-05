@@ -1,0 +1,2 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pointmaze | methods two_stage_frozen two_stage_alt | device cuda | seeds 0 1 2 | out runs/light_pointmaze_12841579 | eval workers 2 per run | reused BC runs/light_pointmaze_12797032/bc/flow.pt | baseline runs/light_pointmaze_12797032 | stage 1 runs/light_pointmaze_12797032
+NVIDIA A100-SXM4-40GB

@@ -75,14 +75,23 @@
       "layers": 3,
       "lr": 0.0003,
       "residual_bound": 0.5,
-      "radius": 0.5,
       "candidates": 16,
-      "states": 32,
-      "kl_cap": 1.0,
-      "kl_cap_start": 0.0,
-      "kl_ramp_updates": 1000,
-      "tau_min": 0.001,
-      "tau_max": 100.0
+      "candidate_scales": [
+        0.05,
+        0.15,
+        0.5
+      ],
+      "states": 128,
+      "correction_penalty": 1.0,
+      "margin": 0.05,
+      "gate": true,
+      "schedule": "alternate",
+      "block_updates": 2000,
+      "combined": {
+        "steer_mean_bound": 1.0,
+        "explore_fraction": 0.3,
+        "explore_scale": 0.2
+      }
     }
   },
   "task": "pointmaze",

@@ -1,0 +1,285 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task pen_human | methods two_stage_combined | device cuda | seeds 0 1 2 | out runs/light_pen_human_12843712 | eval workers 3 per run | reused BC runs/light_pen_human_12797742/bc/flow.pt | baseline runs/light_pen_human_12797742
+NVIDIA A100-PCIE-40GB
+{
+  "methods": [
+    "dsrl",
+    "dual",
+    "two_stage_combined"
+  ],
+  "runs": [
+    {
+      "method": "two_stage_combined",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.54,
+          "mean_return": 3190.375477503613,
+          "normalized_score": 35.1559825548884
+        },
+        "polish_only": {
+          "success_rate": 0.58,
+          "mean_return": 3446.7987172697513,
+          "normalized_score": 38.10928988979122,
+          "gate_open_fraction": 0.4177
+        },
+        "dsrl": {
+          "success_rate": 0.56,
+          "mean_return": 3518.6099232600864,
+          "normalized_score": 38.936362200291995,
+          "gate_open_fraction": 0.3557
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 3497.7344222313845,
+          "normalized_score": 38.69593247027196
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.66,
+          "mean_return": 2901.080116307388,
+          "normalized_score": 31.824076628758704
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 4225.5589597527505,
+          "normalized_score": 47.07851724357281
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.66,
+          "mean_return": 3072.4497168743487,
+          "normalized_score": 33.79779437288887
+        },
+        "polish_only": {
+          "success_rate": 0.58,
+          "mean_return": 3318.928940871897,
+          "normalized_score": 36.6365733415853,
+          "gate_open_fraction": 0.325
+        },
+        "dsrl": {
+          "success_rate": 0.64,
+          "mean_return": 2868.7774940226604,
+          "normalized_score": 31.452037138823677,
+          "gate_open_fraction": 0.2436
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.7,
+          "mean_return": 3785.921091361651,
+          "normalized_score": 42.01506924016788
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.64,
+          "mean_return": 3053.706541488315,
+          "normalized_score": 33.58192330988605
+        },
+        "dsrl": {
+          "success_rate": 0.58,
+          "mean_return": 2942.228602485736,
+          "normalized_score": 32.297996723370616
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "steer_only": {
+          "success_rate": 0.66,
+          "mean_return": 2945.16374044448,
+          "normalized_score": 32.33180163305984
+        },
+        "polish_only": {
+          "success_rate": 0.62,
+          "mean_return": 2880.2085179916153,
+          "normalized_score": 31.583691847514483,
+          "gate_open_fraction": 0.3862
+        },
+        "dsrl": {
+          "success_rate": 0.64,
+          "mean_return": 3141.672371026704,
+          "normalized_score": 34.59505351537549,
+          "gate_open_fraction": 0.3935
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "dsrl": {
+          "success_rate": 0.52,
+          "mean_return": 3236.429902921481,
+          "normalized_score": 35.68640589918188
+        }
+      }
+    },
+    {
+      "method": "dual",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.58,
+          "mean_return": 3271.378644035674,
+          "normalized_score": 36.08892157433012
+        },
+        "reshaped": {
+          "success_rate": 0.7,
+          "mean_return": 3337.284634554463,
+          "normalized_score": 36.84798165558754
+        },
+        "dsrl": {
+          "success_rate": 0.68,
+          "mean_return": 3834.979340452829,
+          "normalized_score": 42.58008856919049
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dual"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": 137.92955108500217,
+    "max": 8820.50845967583
+  },
+  "baseline_run": "runs/light_pen_human_12797742"
+}
