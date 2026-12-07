@@ -69,7 +69,7 @@ These limits motivate our central question: \emph{can we go beyond DSRL while ke
 
 Our first hypothesis is that, since steering is confined to the actions of the frozen flow, a learned correction to the flow's velocity field should extend that set. We add a bounded, zero-initialized residual velocity to the frozen flow and fit it by critic-weighted flow matching on candidate actions decoded from random noise (Earlier Dual). The reshaped policy completes tasks faster than DSRL, but the correction is trained on noise that steering does not use while still altering what the steered noise decodes to. The two learners therefore partially counteract each other, and on state Lift and PointMaze Medium the success rate falls below that of DSRL. This stage also revealed that the candidate weights collapse onto a single noisy critic estimate unless they are capped per state, and that our initial reward valued a success too little relative to speed, which led us to adopt a success-only reward.
 
-Our second hypothesis is that the correction should not interfere with steering at all. The Gated variant keeps DSRL unchanged and adds a small action-space correction that is executed only when both critics agree that it improves on DSRL's action. This variant is never significantly worse than DSRL, but its gate rarely opens, so it behaves essentially like DSRL. The rarity of these openings points to a more fundamental issue: the critic distinguishes poorly between nearby actions in the same state.
+Our second hypothesis is that the correction should not interfere with steering at all. The Gated variant keeps DSRL unchanged and adds a small action-space correction that is executed only when both heads of the twin action critic agree that it improves on DSRL's action. This variant is never significantly worse than DSRL, but its gate rarely opens, so it behaves essentially like DSRL. The rarity of these openings points to a more fundamental issue: the critic distinguishes poorly between nearby actions in the same state.
 
 Our third hypothesis is that the correction should instead be aligned with steering. In Dual RL, the correction is trained on the actions steering actually produces, with candidates drawn from the steering policy's own noise and candidate weights capped per state. Dual RL completes tasks fastest in every Robomimic setting, improves substantially over Earlier Dual on state Lift and PointMaze Medium, and achieves significantly higher success than DSRL on image Can and PointMaze Medium. On the remaining tasks its success rate is comparable to that of DSRL, and neither method improves on BC on image Square, where BC fails at a precision bottleneck.
 
@@ -194,7 +194,7 @@ The Gaussian noise policy approximates this target within its family. Steering c
 \section{Going Beyond DSRL: Dual RL}
 \label{sec:method}
 
-To overcome DSRL's fixed-decoder and noise-sensitivity limitations without unfreezing $\vbc$ or backpropagating through the ODE, \textbf{Dual RL} jointly learns latent-noise steering and a bounded residual flow correction coupled through one shared action critic (Fig.~\ref{fig:arch}).
+To overcome DSRL's fixed-decoder and noise-sensitivity limitations without unfreezing $\vbc$ or backpropagating through the ODE, \textbf{Dual RL} jointly learns latent-noise steering and a bounded residual flow correction coupled through one shared action critic (Fig.~\ref{fig:arch}). $\QA$ is the only critic trained on reward. The noise critic $\QW$ is not a separate critic: it is distilled from $\QA$ and only expresses $\QA$'s values over noise for the steering policy. The residual scores its candidates with $\QA$ directly, so steering and correction rely on the same value estimate.
 
 \begin{figure*}[t]
 \centering
@@ -255,7 +255,7 @@ To isolate what genuinely improves upon DSRL, we also evaluate three diagnostic 
 \begin{itemize}
   \item \textbf{Dual (correction only):} Dual's reshaped flow $\ftheta$ executed with unsteered prior noise $z \sim \N(0, I)$, separating flow reshaping from latent steering.
   \item \textbf{Earlier Dual:} Identical to Dual RL except candidate noises come from the prior $z_j \sim \N(0, I)$ instead of $\piw$, directly ablating actor-aware alignment.
-  \item \textbf{Gated (D4RL):} Keeps DSRL strictly untouched and adds an action-space residual MLP $h_\psi(s, a)$ with parameters $\psi$. The corrected chunk $a' = \operatorname{clip}(a + 0.2\tanh(h_\psi(s, a)), -1, 1)$ replaces DSRL's chunk $a$ only where both critics strictly agree that it is better: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$.
+  \item \textbf{Gated (D4RL):} Keeps DSRL strictly untouched and adds an action-space residual MLP $h_\psi(s, a)$ with parameters $\psi$. The corrected chunk $a' = \operatorname{clip}(a + 0.2\tanh(h_\psi(s, a)), -1, 1)$ replaces DSRL's chunk $a$ only where both heads of the twin action critic strictly agree that it is better: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$.
 \end{itemize}
 
 \begin{algorithm}[t]
@@ -263,7 +263,7 @@ To isolate what genuinely improves upon DSRL, we also evaluate three diagnostic 
 \label{alg:dual}
 \begin{algorithmic}[1]
   \STATE \textbf{Input:} Frozen BC flow $\vbc$, KL weight $\beta$, bound $r$, cap $c$, interval $K$, candidates $M$, states $S$, updates per decision $U$.
-  \STATE Initialize zero-output residual $g_\theta$, noise policy $\piw$ near $\N(0, I)$, twin action critics $\QA$ with targets $\bar{Q}_A$, twin noise critics $\QW$.
+  \STATE Initialize zero-output residual $g_\theta$, noise policy $\piw$ near $\N(0, I)$, twin action critics $\QA$ with targets $\bar{Q}_A$, twin noise critics $\QW$ (distilled from $\QA$).
   \STATE Collect BC warmup episodes with $\fbc$; pre-train $\QA$ and then $(\QA, \QW, \piw)$ offline on warmup replay $\mathcal{B}$.
   \FOR{each online decision at state $s$}
     \STATE Sample $z \sim \piw(\cdot \mid s)$, decode $a = \ftheta(s, z)$ via $\vtheta = \vbc + r\tanh(g_\theta)$; execute chunk and store in $\mathcal{B}$.
@@ -430,7 +430,7 @@ Adroit Pen       & 64.0 & 59.3 & \textbf{74.0} & 65.3 & 60.0 \\
 
 \textbf{The speedup comes from the correction.} Executing Dual RL's corrected flow with unsteered prior noise (correction only) keeps nearly all of Dual RL's speedup on Robomimic (Appendix~\ref{app:results}). Steering still adds success on state Lift and image Square, where full Dual RL is significantly better than the correction alone. On PointMaze Medium and Adroit Pen, however, the correction alone succeeds significantly more often than full Dual RL.
 
-\textbf{Gating rarely acts.} Gated opens its gate on fewer than $7\%$ of D4RL decisions, because the disagreement between the twin critics usually exceeds the small value difference between nearby actions. It is never significantly different from DSRL.
+\textbf{Gating rarely acts.} Gated opens its gate on fewer than $7\%$ of D4RL decisions, because the disagreement between the two heads of the twin action critic usually exceeds the small value difference between nearby actions. It is never significantly different from DSRL.
 
 % ============================================================================
 \section{Real-World Evaluation}
