@@ -100,7 +100,7 @@ def make_fig_main(res_rows, pair_rows):
     ax1.set_ylim(0, 108)
     ax1.yaxis.grid(True, linestyle=":", alpha=0.5)
     ax1.set_axisbelow(True)
-    ax1.set_title("(a) Held-Out Success Rate (Paired Starts)", fontweight="bold", pad=6)
+    ax1.set_title("(a) Held-Out Success Rate", fontweight="bold", pad=6)
     ax1.legend(loc="upper left", ncol=2, frameon=True, framealpha=0.9, edgecolor="#DDDDDD", handlelength=1.2)
 
     speed_tasks = [
@@ -135,11 +135,11 @@ def make_fig_main(res_rows, pair_rows):
     ax2.axvline(0, color="#222222", linewidth=0.8)
     ax2.set_yticks(y)
     ax2.set_yticklabels([lbl for _, _, lbl in speed_tasks])
-    ax2.set_xlabel("Paired Δ Steps to Success (← faster)")
+    ax2.set_xlabel("Δ Steps to Success (← faster)")
     ax2.set_xlim(-36, 2)
     ax2.xaxis.grid(True, linestyle=":", alpha=0.5)
     ax2.set_axisbelow(True)
-    ax2.set_title("(b) Execution Speedup (Mutually Solved)", fontweight="bold", pad=6)
+    ax2.set_title("(b) Steps Saved on Starts Both Solve", fontweight="bold", pad=6)
     ax2.legend(loc="lower left", frameon=True, framealpha=0.9, edgecolor="#DDDDDD", handlelength=1.2)
 
     plt.tight_layout(w_pad=1.4)
@@ -159,21 +159,21 @@ def make_fig_diagnostics(res_rows):
 
     x = np.arange(len(dims))
     w = 0.26
-    ax1.bar(x - w, bc_spread, w, label="BC noise spread", color=C_BC, edgecolor="white", linewidth=0.4)
-    ax1.bar(x, dsrl_shift, w, label="DSRL vs. BC (β=3)", color=C_DSRL, edgecolor="white", linewidth=0.4)
-    ax1.bar(x + w, dual_shift, w, label="Dual vs. BC (β=3)", color=C_DUAL, edgecolor="white", linewidth=0.4)
+    ax1.bar(x - w, bc_spread, w, label="BC spread across noises", color=C_BC, edgecolor="white", linewidth=0.4)
+    ax1.bar(x, dsrl_shift, w, label="DSRL shift from BC", color=C_DSRL, edgecolor="white", linewidth=0.4)
+    ax1.bar(x + w, dual_shift, w, label="Dual RL shift from BC", color=C_DUAL, edgecolor="white", linewidth=0.4)
 
-    ax1.annotate("DSRL ≈ 0.0001\n(pinned at prior)", xy=(2, 0.0006), xytext=(3.15, 0.0165),
+    ax1.annotate("DSRL shift ≈ 0.0001\n(too small to see)", xy=(2, 0.0006), xytext=(3.15, 0.0165),
                  fontsize=7.3, color=C_DSRL, fontweight="bold",
                  arrowprops=dict(arrowstyle="->", color=C_DSRL, lw=0.8))
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(dims)
-    ax1.set_ylabel("Mean |Δ Action| (norm. [-1, 1])")
+    ax1.set_ylabel("Mean |Δ action| (normalized)")
     ax1.set_ylim(0, 0.038)
     ax1.yaxis.grid(True, linestyle=":", alpha=0.5)
     ax1.set_axisbelow(True)
-    ax1.set_title(r"(a) Image Can Action Sensitivity ($\beta=3$)", fontweight="bold", pad=6)
+    ax1.set_title(r"(a) Image Can: Action Change ($\beta=3$)", fontweight="bold", pad=6)
     ax1.legend(loc="upper right", frameon=True, framealpha=0.9, edgecolor="#DDDDDD", handlelength=1.2)
 
     abl_tasks = [

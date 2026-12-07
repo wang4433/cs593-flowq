@@ -1,0 +1,167 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task walker2d_medium | methods two_stage_combined | device cuda | seeds 0 1 2 | out runs/light_walker2d_medium_12843716 | eval workers 3 per run | reused BC runs/light_walker2d_medium_12840409/bc/flow.pt | baseline runs/light_walker2d_medium_12840409
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage_combined"
+  ],
+  "runs": [
+    {
+      "method": "two_stage_combined",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 4518.984465579117
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4184.0460966708,
+          "gate_open_fraction": 0.04889662866316563
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 4477.3722234897605,
+          "gate_open_fraction": 0.05129031458390144
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 2857.8127611411237
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 3469.459920076259
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4650.89143122221,
+          "gate_open_fraction": 0.038172043010752686
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3539.5277113146335,
+          "gate_open_fraction": 0.042685536565183896
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 930.3241075599129
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 4277.814197990258
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 4285.947220354379,
+          "gate_open_fraction": 0.04517778539234034
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 4166.553439316378,
+          "gate_open_fraction": 0.04298234139960758
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 4132.029731686145
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3370.694527196417
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": null,
+    "max": null
+  },
+  "baseline_run": "runs/light_walker2d_medium_12840409"
+}

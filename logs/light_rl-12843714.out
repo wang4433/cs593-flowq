@@ -1,0 +1,167 @@
+repo /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq | python /scratch/gilbreth/hmoondra/cs593_project/cs593-flowq/.venv-light/bin/python | task halfcheetah_medium | methods two_stage_combined | device cuda | seeds 0 1 2 | out runs/light_halfcheetah_medium_12843714 | eval workers 3 per run | reused BC runs/light_halfcheetah_medium_12840407/bc/flow.pt | baseline runs/light_halfcheetah_medium_12840407
+NVIDIA A100-SXM4-40GB
+{
+  "methods": [
+    "dsrl",
+    "two_stage_combined"
+  ],
+  "runs": [
+    {
+      "method": "two_stage_combined",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 4617.615725828749
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 639.1745634868649,
+          "gate_open_fraction": 0.01156
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 4867.444295855283,
+          "gate_open_fraction": 0.02338
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 0,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3492.403998183264
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 3427.249226802
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 732.2564021299513,
+          "gate_open_fraction": 0.01218
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3073.711319241459,
+          "gate_open_fraction": 0.00744
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 1,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 2277.6953105376074
+        }
+      }
+    },
+    {
+      "method": "two_stage_combined",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "steer_only": {
+          "success_rate": 0.0,
+          "mean_return": 3374.9447462325297
+        },
+        "polish_only": {
+          "success_rate": 0.0,
+          "mean_return": 593.218164739423,
+          "gate_open_fraction": 0.01508
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3925.944754169807,
+          "gate_open_fraction": 0.0222
+        }
+      }
+    },
+    {
+      "method": "dsrl",
+      "seed": 2,
+      "arms": {
+        "bc": {
+          "success_rate": 0.0,
+          "mean_return": 562.275692349248
+        },
+        "dsrl": {
+          "success_rate": 0.0,
+          "mean_return": 3935.4453980708417
+        }
+      }
+    }
+  ],
+  "bc_arm_agreement": [
+    {
+      "seed": 0,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 1,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    },
+    {
+      "seed": 2,
+      "methods": [
+        "two_stage_combined",
+        "dsrl"
+      ],
+      "warmup_identical": true,
+      "identical": true,
+      "episodes": 50,
+      "success_differs": 0,
+      "max_return_diff": 0.0
+    }
+  ],
+  "reference_scores": {
+    "min": null,
+    "max": null
+  },
+  "baseline_run": "runs/light_halfcheetah_medium_12840407"
+}

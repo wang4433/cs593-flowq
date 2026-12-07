@@ -131,7 +131,7 @@ The learners see the BC policy's normalized observation plus the fraction of the
 | 22 | Parallel evaluation | CPU utilization | runtime only | 8 |
 | 23 | **Two-stage v2**, frozen stage 1 | correct only where both critics verify an improvement | gate rarely opens on mazes; success = DSRL on medium, pen, PointMaze large | 6.8 |
 | 24 | Two-stage v2, alternating blocks | let both stages adapt without moving at once | medium 0.733 (26 / 1 vs DSRL) but PointMaze large 0.320 and pen 0.520 (both worse); the corrector adds nothing, the change is in stage 1 | 6.8 |
-| 25 | **Two-stage combined** | conservative steering + corrector exploration + alternating | **medium 0.887** (55 / 7 vs DSRL, 33 / 5 vs Dual); pen ties DSRL; all of it from stage 1; PointMaze large pending | 6.9 |
+| 25 | **Two-stage combined** | conservative steering + corrector exploration + alternating | **medium 0.887** (55 / 7 vs DSRL, 33 / 5 vs Dual); pen ties DSRL; **PointMaze large 0.353, worse** (11 / 32 vs DSRL); all of it from stage 1 | 6.9 |
 
 ### 2.1 What changed in the theory at each iteration
 
@@ -828,8 +828,8 @@ Three changes on top of v2 alternating, each addressing one observation in Secti
 
 Config: `learner.two_stage.combined = {steer_mean_bound: 1.0, explore_fraction: 0.3, explore_scale: 0.2}`.
 
-**Jobs:** U-Maze 12843710, medium 12843711, pen 12843712. PointMaze large 12843713 and locomotion 12843714–716 are
-queued.
+**Jobs:** U-Maze 12843710, medium 12843711, pen 12843712, PointMaze large 12843713, and locomotion 12843714–716
+(HalfCheetah, Hopper, Walker2d; no success flag, scores in Section 7).
 
 **Results** (success rate, 150 paired episodes):
 
@@ -838,37 +838,45 @@ queued.
 | Medium | 0.600 | 0.567 | 0.700 | 0.733 | 0.893 | 0.540 | **0.887** (seeds 0.86 / 1.00 / 0.80) |
 | Pen | 0.580 | 0.640 | 0.593 | 0.520 | 0.620 | 0.593 | 0.613 |
 | U-Maze | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
-| PointMaze large | 0.200 | 0.493 | — | 0.320 | pending | pending | pending |
+| PointMaze large | 0.200 | 0.493 | — | 0.320 | 0.353 | 0.207 | 0.353 (seeds 0.46 / 0.16 / 0.44) |
 
-| Comparison (only first / only second) | Medium | Pen |
-|---|---|---|
-| Combined vs DSRL | **55 / 7, p < 1e-9** | 14 / 18 (tie) |
-| Combined vs Dual | **33 / 5, p < 1e-5** | 16 / 13 (tie) |
-| Combined vs v2 alternating | **35 / 12, p = 0.001** | **22 / 8, p = 0.016** |
-| Combined vs BC | **51 / 8, p < 1e-8** | 24 / 19 (tie) |
-| Combined vs its own steering (what the corrector adds) | 0 / 1 | 2 / 3 |
+| Comparison (only first / only second) | Medium | Pen | PointMaze large |
+|---|---|---|---|
+| Combined vs DSRL | **55 / 7, p < 1e-9** | 14 / 18 (tie) | 11 / 32, p = 0.002 (worse) |
+| Combined vs Dual | **33 / 5, p < 1e-5** | 16 / 13 (tie) | — |
+| Combined vs v2 alternating | **35 / 12, p = 0.001** | **22 / 8, p = 0.016** | 19 / 14 (tie) |
+| Combined vs BC | **51 / 8, p < 1e-8** | 24 / 19 (tie) | **36 / 13, p = 0.001** |
+| Combined vs its own steering (what the corrector adds) | 0 / 1 | 2 / 3 | 0 / 0 |
 
 **Diagnostics:**
-- **Steering moves less.** Final KL on medium is 1.15–1.31 (DSRL 2.2–2.6), on pen 5.2–5.7 (DSRL 9.8–11.6) and on
-  U-Maze 0.87–1.0 (DSRL 2.3–2.5). The means sit at the new bound (1.00).
+- **Steering moves less.** Final KL on medium is 1.15–1.31 (DSRL 2.2–2.6), on pen 5.2–5.7 (DSRL 9.8–11.6), on
+  PointMaze large 0.76–1.09 (DSRL 1.2–1.4) and on U-Maze 0.87–1.0 (DSRL 2.3–2.5). The means sit at the new bound (1.00).
 - **Exploration ran as specified:** 30 % of training decisions.
 - **It did not open the gate on mazes.** The training gate rate stayed at 0.8–5 % and the held-out gate rate was 5.1 %
-  on medium and 0.4 % on U-Maze. On pen the held-out gate rate was 33 %.
-- **The stages do not oppose:** `stage_cosine` was negative in 16–43 % of updates on medium and 3–14 % on pen.
+  on medium, 0.7 % on PointMaze large and 0.4 % on U-Maze. On pen the held-out gate rate was 33 %.
+- **The stages do not oppose:** `stage_cosine` was negative in 16–43 % of updates on medium, 41–74 % on PointMaze large
+  and 3–14 % on pen.
 
 **Interpretation:**
-- **All of the gain is in stage 1.** The combined policy and its steering-only arm differ on 1 start of 150 on medium,
-  and the corrector alone is BC-level or below (medium 0.540 vs BC 0.600, 1 / 10 starts, p = 0.012).
+- **All of the gain is in stage 1.** The combined policy and its steering-only arm differ on 1 start of 150 on medium
+  and on none on PointMaze large. The corrector alone is BC-level or below (medium 0.540 vs BC 0.600, 1 / 10 starts,
+  p = 0.012; PointMaze large 0.207 vs 0.200).
 - **Return is lower; success is not.** On U-Maze the combined policy reaches the goal later than DSRL (return −23.6 per
   episode) at the same success of 1.0. This is expected from the tighter bound and does not count under the
   success-only metric.
 - **Ingredients not separated.** These runs cannot say how much of the medium gain is the mean bound alone and how
   much comes from the rest of training: half as many stage-1 updates, a noise critic distilled from the gated composite
   action, and exploration data. DSRL with $\lvert\mu_w\rvert\le 1$ alone would separate them; it has not been run.
+- **Alternating looks like the common factor on PointMaze large.** Both alternating variants are below DSRL there
+  (v2 0.320, combined 0.353) and tie each other (19 / 14). The bound and exploration recovered nothing of what
+  alternating lost on that task, while on medium they added 35 / 12 starts over v2 alternating.
 
-**Verdict:** best success on PointMaze medium of any method (0.887; Dual 0.700, DSRL 0.567), ties DSRL and Dual on
-pen. The corrector still contributes nothing measurable; the result is a better-trained stage 1. PointMaze large is
-pending.
+**Verdict:**
+- **Medium:** best success of any method (0.887; Dual 0.700, DSRL 0.567).
+- **Pen:** ties DSRL and Dual.
+- **PointMaze large:** worse than DSRL (0.353 vs 0.493).
+
+The corrector still contributes nothing measurable; every change, good or bad, is in stage 1.
 
 ---
 
@@ -907,19 +915,19 @@ Walker2d). By success, the only informative new task is PointMaze large, where D
 
 | Task | BC | DSRL | Two-stage v1 | v2, frozen stage 1 | v2, alternating | Combined |
 |---|---|---|---|---|---|---|
-| PointMaze large | 0.200 | 0.493 | 0.487 | 0.493 | 0.320 | queued (12843713) |
+| PointMaze large | 0.200 | 0.493 | 0.487 | 0.493 | 0.320 | 0.353 |
 | AntMaze U-Maze | 0.000 | 0.000 | 0.000 | not run | not run | not run |
 
 **Locomotion:** there is no success flag, so these tasks cannot rank methods. Normalized scores are recorded for
 completeness:
 
-| Task | BC | DSRL | v1 | v1, corrector only | v2 frozen | v2 frozen, corrector only | v2 alternating |
-|---|---|---|---|---|---|---|---|
-| HalfCheetah | 6.8 | 28.3 | 35.6 | 11.8 | 28.4 | 8.4 | 33.9 |
-| Hopper | 40.7 | 31.4 | 31.4 | 42.7 | 34.0 | 54.6 | 32.2 |
-| Walker2d | 90.0 | 51.9 | 58.5 | 101.1 | 73.7 | 103.9 | 52.1 |
+| Task | BC | DSRL | v1 | v1, corrector only | v2 frozen | v2 frozen, corrector only | v2 alternating | Combined | Combined, steering only |
+|---|---|---|---|---|---|---|---|---|---|
+| HalfCheetah | 6.8 | 28.3 | 35.6 | 11.8 | 28.4 | 8.4 | 33.9 | 34.1 | 32.9 |
+| Hopper | 40.7 | 31.4 | 31.4 | 42.7 | 34.0 | 54.6 | 32.2 | 31.3 | 30.7 |
+| Walker2d | 90.0 | 51.9 | 58.5 | 101.1 | 73.7 | 103.9 | 52.1 | 88.4 | 89.0 |
 
-Combined locomotion runs 12843714–716 are queued.
+Combined: jobs 12843714–716.
 
 ---
 
@@ -963,7 +971,7 @@ Combined locomotion runs 12843714–716 are queued.
 | Two-stage v1 | No | never above DSRL in success; the corrector hurt medium and pen; stages oppose on medium and PointMaze large (Section 6.7) |
 | Two-stage v2, frozen stage 1 (verified, gated corrector) | No | success = DSRL on medium, pen and PointMaze large; the gate rarely opens on mazes (Section 6.8) |
 | Two-stage v2, alternating | Mixed | medium 0.733 (> DSRL) but PointMaze large and pen worse; all of it from stage 1 (Section 6.8) |
-| **Two-stage combined** (bound 1, exploration, alternating) | **Yes on medium**, tie on pen | medium 0.887 vs DSRL 0.567 and Dual 0.700; the gain is in stage 1, not the corrector; PointMaze large queued (Section 6.9) |
+| **Two-stage combined** (bound 1, exploration, alternating) | **Mixed:** yes on medium, tie on pen, worse on PointMaze large | medium 0.887 vs DSRL 0.567 and Dual 0.700; PointMaze large 0.353 vs DSRL 0.493 (11 / 32); every change is in stage 1, not the corrector (Section 6.9) |
 
 Open problems:
 - **Within-state ranking.**
@@ -973,7 +981,7 @@ Open problems:
     corrections are rare. On pen they are frequent but do not change success.
 - **No action corrector has added success on top of steering.** Every two-stage gain so far is a change in stage 1.
 - **What explains the combined result.** It is still unknown whether bounding the noise mean at 1 alone explains the
-  medium gain.
+  medium gain, and whether alternating (half as many stage-1 updates) is what costs PointMaze large.
 - **Where BC rarely succeeds nothing helps** (door, PushT, image Square, AntMaze).
 
 ---

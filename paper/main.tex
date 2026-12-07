@@ -48,7 +48,7 @@
 \maketitle
 
 \begin{abstract}
-Recently, there has been growing interest in applying reinforcement learning (RL) to adapt pretrained flow-matching behavior-cloning (BC) policies. Latent-space noise steering---exemplified by DSRL---keeps the pretrained flow generator strictly frozen and learns only which input noise to feed into the ODE, avoiding catastrophic forgetting and ODE backpropagation. However, noise steering alone is limited to re-weighting actions already reachable by the frozen map, and stalls whenever the base flow exhibits narrow sensitivity to its input noise. In this paper, we ask: \emph{can we go beyond DSRL while keeping the base flow-matching policy frozen?} We introduce \textbf{Dual RL}, which couples KL-regularized latent-noise steering with a bounded, zero-initialized residual correction to the flow's velocity field under a single shared twin action critic. The velocity correction is trained via critic-weighted conditional flow matching on candidate actions decoded through the \emph{frozen} BC flow from the \emph{steering policy's} noise distribution, with per-state bisection enforcing a KL cap on candidate weights to prevent collapse onto noisy critic outliers. Across 11 task settings spanning Robomimic state manipulation, Robomimic image-based manipulation, PushT, and D4RL under strictly paired held-out evaluation (600 Robomimic and 150 light-task episodes per setting over 3 seeds), Dual RL consistently achieves the fastest task completion in every Robomimic setting ($6$--$13$ fewer steps than DSRL on state tasks and $5$--$22$ fewer on image tasks) while matching or outperforming DSRL in success rate (including statistically significant gains on image Can at $\beta=0.1$, $p=0.035$, and PointMaze Medium, $p=0.002$). Through controlled ablations and diagnostics, we further reveal why image-based rectified flows require weaker KL restraint ($\beta=0.1$ vs.\ $\beta=3$), why actor-aware candidate alignment outperforms prior-noise reshaping and critic-gated action residuals, and what fundamental bottlenecks---BC support and within-state critic ranking---bound further improvements beyond DSRL.
+Latent noise steering (DSRL) adapts a pretrained flow-matching behavior-cloning (BC) policy with reinforcement learning by keeping the flow frozen and learning only which noise to feed it. This is stable, but steering can only choose among actions the frozen flow already produces. We ask whether we can go beyond DSRL while keeping the base policy frozen, and introduce \textbf{Dual RL}, which adds a bounded, zero-initialized correction to the flow's velocity field. The correction is trained with critic-weighted flow matching on the actions steering actually uses, so it refines what steering does instead of fighting it. We compare BC, DSRL and Dual RL on Robomimic (state and image) and D4RL on the same held-out start states. Both RL methods improve on BC wherever BC already succeeds some of the time, and neither helps where it never does. Between them, a clear pattern emerges. Reshaping the flow makes Dual RL the fastest policy in every Robomimic setting, but that speed turns into extra successes only on some tasks: image Can, where the policy's actions barely depend on its noise so steering has little leverage, and PointMaze Medium. Elsewhere its success stays close to DSRL's. We trace this to the critic, which tells good states from bad ones but cannot reliably rank nearby actions within a state, the very signal a correction needs to turn speed into success.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -59,29 +59,23 @@ Flow matching, reinforcement learning, behavior cloning, latent-space steering, 
 \section{Introduction}
 \label{sec:intro}
 
-Generative behavior cloning (BC) via diffusion policies~\cite{chi2023diffusion} and conditional flow matching~\cite{lipman2023flow} has become a standard approach for learning multimodal, temporally smooth robotic action chunks from human demonstrations. Yet offline imitation learning is fundamentally static: once deployed, a BC policy cannot leverage online reward feedback to recover from distribution shift, remove hesitant motions, or surpass suboptimal demonstrations.
+Behavior cloning (BC) with generative models has become a standard approach to learning robot policies from demonstrations. Diffusion policies~\cite{chi2023diffusion} and conditional flow matching~\cite{lipman2023flow} represent multimodal, temporally smooth action chunks, the latter through an ODE that transports Gaussian noise to an action. A BC policy, however, is bounded by the quality of its demonstrations: once deployed, it cannot use reward to recover from distribution shift, remove hesitant motions, or surpass the demonstrator.
 
-Improving a pretrained flow-matching policy with online reinforcement learning (RL) presents a core tension between \emph{expressivity} and \emph{stability}. Directly fine-tuning the generator weights through stochastic policy gradients or critic backpropagation~\cite{zhang2025reinflow,ren2024dppo,shi2026flowdpg,wang2026qvgm} can modify the action distribution freely, but risks catastrophic forgetting of demonstrated skills, high variance across ODE integration steps, or exploitation of imperfect critics. Conversely, extracting explicit Q-values from a frozen flow for Q-gated action selection~\cite{dodeja2026q2rl} requires backward ODE integration and Jacobian trace estimation~\cite{grathwohl2019ffjord}; in preliminary experiments, we found that demonstration actions frequently saturate control bounds ($\pm 1$), pushing pre-tanh targets to $\operatorname{atanh}(0.999) \approx 3.8$ where continuous-flow densities become ill-conditioned.
+Reinforcement learning (RL) can provide this feedback, but fine-tuning a generative policy is delicate. ReinFlow~\cite{zhang2025reinflow} injects learnable noise into the flow's integration steps, turning the deterministic ODE into a stochastic chain with tractable likelihoods, and updates the generator's weights with policy gradients. DPPO~\cite{ren2024dppo} applies the same idea to diffusion policies, while FlowDPG~\cite{shi2026flowdpg} and Q-VGM~\cite{wang2026qvgm} propagate critic gradients into the velocity field. These methods can modify the action distribution freely, but updating the generator's weights risks forgetting demonstrated skills, high-variance updates across integration steps, and exploitation of an imperfect critic. Approaches that instead keep the generator fixed and gate its actions with Q-values~\cite{dodeja2026q2rl} require explicit flow densities, obtained through backward ODE integration and trace estimation~\cite{grathwohl2019ffjord}. In our preliminary experiments these densities were ill-conditioned, because demonstration actions frequently saturate the control limits.
 
-A strong likelihood-free alternative is \emph{latent-space noise steering} (DSRL)~\cite{wagenmaker2025dsrl}. DSRL keeps the pretrained BC flow $\fbc(s, z)$ completely frozen and trains an RL actor $\piw(z \mid s)$ over its input noise $z$ via a distilled noise critic $\QW(s, z)$. Because every executed action lies in the image of $\fbc(s, \cdot)$, DSRL avoids generator collapse and never differentiates through the ODE solver.
+DSRL~\cite{wagenmaker2025dsrl} avoids both difficulties. It keeps the BC flow $\fbc(s, z)$ frozen and trains an RL policy $\piw(z \mid s)$ over the flow's input noise, using a noise critic $\QW(s, z)$ distilled through the decoder. Every executed action therefore remains one the BC flow can produce, and the ODE is never differentiated. In our experiments, DSRL reliably improves BC wherever BC already succeeds on a fraction of starts. It is nonetheless limited in two respects. Steering can only select among actions the frozen flow already produces and cannot reshape them, for example to shorten a slow trajectory. Its leverage also depends on how strongly the flow responds to its noise. ReinFlow's image-based policies, which we use as frozen base policies for visuomotor tasks, vary their actions very little across noises, so under the KL weight we use for state tasks steering leaves the executed actions essentially unchanged.
 
-Nevertheless, DSRL faces two structural limits:
-\begin{enumerate}
-  \item \textbf{Fixed action image:} Steering can only select among actions the frozen generator $\fbc(s, \cdot)$ already produces; it cannot reshape velocities to tighten trajectories or correct systematic demonstration drift.
-  \item \textbf{Noise-sensitivity bottleneck:} When a pretrained flow depends weakly on its latent noise---as we measure quantitatively for image-based rectified flow policies---KL-regularized steering exerts negligible control over the executed action unless the KL penalty is substantially weakened.
-\end{enumerate}
+These limits motivate our central question: \emph{can we go beyond DSRL while keeping the pretrained BC flow frozen and without backpropagating through the ODE?} We approach this question through a sequence of hypotheses rather than a single method. Each method keeps the BC flow frozen, is evaluated on the same held-out start states of Robomimic~\cite{mandlekar2021matters} (state and image) and D4RL~\cite{fu2020d4rl}, and is motivated by the shortcomings of the preceding one.
 
-This motivates our central research question: \emph{Can we go beyond DSRL---improving execution speed, success rate, and return---while still keeping the pretrained BC flow strictly frozen and avoiding ODE backpropagation?}
+Our first hypothesis is that, since steering is confined to the actions of the frozen flow, a learned correction to the flow's velocity field should extend that set. We add a bounded, zero-initialized residual velocity to the frozen flow and fit it by critic-weighted flow matching on candidate actions decoded from random noise (Earlier Dual). The reshaped policy completes tasks faster than DSRL, but the correction is trained on noise that steering does not use while still altering what the steered noise decodes to. The two learners therefore partially counteract each other, and on state Lift and PointMaze Medium the success rate falls below that of DSRL. This stage also revealed that the candidate weights collapse onto a single noisy critic estimate unless they are capped per state, and that our initial reward valued a success too little relative to speed, which led us to adopt a success-only reward.
 
-We answer this question by introducing \textbf{Dual RL} and conducting a rigorous, paired empirical study across three benchmark domains. Dual RL wraps the frozen BC velocity field $\vbc(t, x, s)$ with a zero-initialized, bounded residual velocity field $r\tanh(g_\theta(s, x, t))$ ($r = 0.5$) trained jointly with DSRL noise steering under a single shared twin action critic $\QA(s, a)$. Every $K$ critic updates, $g_\theta$ is updated by critic-weighted conditional flow matching toward candidate actions decoded through the \emph{frozen} BC flow from noises drawn from the \emph{steering policy} $\piw(\cdot \mid s)$, with per-state bisection enforcing a KL cap on the candidate weights.
+Our second hypothesis is that the correction should not interfere with steering at all. The Gated variant keeps DSRL unchanged and adds a small action-space correction that is executed only when both critics agree that it improves on DSRL's action. This variant is never significantly worse than DSRL, but its gate rarely opens, so it behaves essentially like DSRL. The rarity of these openings points to a more fundamental issue: the critic distinguishes poorly between nearby actions in the same state.
 
-\textbf{Contributions.} Our main contributions are:
-\begin{enumerate}
-  \item \textbf{Dual RL (Section~\ref{sec:method}):} A likelihood-free framework coupling DSRL noise steering with bounded residual flow reshaping through a shared critic, featuring \emph{actor-aware candidate sampling} ($z_j \sim \piw$) to prevent learner interference and a \emph{per-state KL weight cap} to prevent collapse onto noisy critic outliers while guaranteeing exact BC initialization.
-  \item \textbf{Strictly paired multi-domain evaluation (Sections~\ref{sec:setup}--\ref{sec:results}):} Controlled evaluation across 11 task settings spanning Robomimic state manipulation, Robomimic visuomotor (image) manipulation (using ReinFlow rectified-flow checkpoints), PushT, and D4RL (PointMaze, Adroit), with identical held-out starts, fixed noise seeds, and exact two-sided sign tests.
-  \item \textbf{Clear separation of where we go beyond DSRL (Section~\ref{sec:results}):} Dual RL finishes strictly faster than both BC and DSRL in \emph{all} 8 Robomimic settings ($6$--$13$ steps faster than DSRL on state tasks, $5$--$22$ steps faster on image tasks; faster in every seed), while matching or significantly beating DSRL on success rate and return (image Can at $\beta=0.1$, $p=0.035$; PointMaze Medium, $p=0.002$; PointMaze U-Maze, $+17.1 \pm 1.3$ return).
-  \item \textbf{Diagnostics, ablations, and failure boundaries (Sections~\ref{sec:results}--\ref{sec:discussion}):} We quantify image-flow noise insensitivity ($\beta=3$ vs.\ $\beta=0.1$), derive the reward-scaling speed-versus-success trade-off, ablate prior-noise reshaping and critic-gated action residuals, analyze stage-by-stage failures, and identify why within-state critic ranking limits further gains beyond DSRL.
-\end{enumerate}
+Our third hypothesis is that the correction should instead be aligned with steering. In Dual RL, the correction is trained on the actions steering actually produces, with candidates drawn from the steering policy's own noise and candidate weights capped per state. Dual RL completes tasks fastest in every Robomimic setting, improves substantially over Earlier Dual on state Lift and PointMaze Medium, and achieves significantly higher success than DSRL on image Can and PointMaze Medium. On the remaining tasks its success rate is comparable to that of DSRL, and neither method improves on BC on image Square, where BC fails at a precision bottleneck.
+
+Our fourth hypothesis is that the remaining gap stems from training steering and the correction with different objectives. We therefore optimized a single objective over the entire generation process, either by backpropagating through the ODE or by training a stochastic version of the flow with likelihood ratios. Both variants are competitive on some tasks. Backpropagation, however, exploited critic errors and collapsed on Adroit Pen, and under a single KL penalty the optimizer allocated nearly all of its budget to the inexpensive noise stage, leaving the correction largely unused.
+
+Taken together, these methods exhibit distinct trade-offs. Steering is stable but restricted to the actions BC already produces. Reshaping the flow improves execution speed, but converting speed into success requires a critic that ranks nearby actions within a state, which our critics do poorly. Gating is safe but rarely acts, and a single objective removes the mismatch between the two components at the cost of either critic exploitation or an idle correction. We examine these trade-offs in detail in the remainder of the paper. Section~\ref{sec:related} reviews related work, Section~\ref{sec:prelim} formalizes the problem and DSRL, and Section~\ref{sec:method} presents Dual RL and its variants. Sections~\ref{sec:setup} and~\ref{sec:results} describe the experimental setup and results, and Section~\ref{sec:discussion} discusses the unified objectives and the factors that limit further gains.
 
 % ============================================================================
 \section{Related Work}
@@ -104,37 +98,69 @@ Our residual velocity update draws from KL-bounded exponential policy tilting in
 \label{sec:prelim}
 
 \subsection{Action-Chunked MDP Formulation}
-We consider a finite-horizon MDP with observation $s$, action $a$, reward $r$, discount factor $\gamma \in (0, 1)$, and horizon $T_{\max}$. Policies emit open-loop action chunks $\mathbf{a} = (a_0, \dots, a_{H-1})$ of length $H$, executing $n \le H$ steps until the chunk finishes or the episode terminates. RL networks observe the normalized state concatenated with the fraction of episode time remaining (for image tasks, the frozen BC policy's 137-D visual-proprioceptive embedding plus time remaining). Each chunk transition $(s, \mathbf{a}, \{r_m\}_{m<n}, s', \mathrm{done}, n)$ defines the twin-critic TD target~\cite{fujimoto2018td3}
+\label{sec:mdp}
+We consider a finite-horizon MDP with state (observation) $s \in \mathcal{S}$, action $a \in \mathcal{A} = [-1, 1]^{d_a}$ (normalized per dimension), reward $R$, discount factor $\gamma \in (0, 1)$, and horizon $T_{\max}$, the maximum episode length. Policies emit open-loop action chunks $\mathbf{a} = (a_0, \dots, a_{H-1}) \in \mathcal{A}^H$ of length $H$ and execute $n \le H$ steps of each chunk, fewer only if the episode ends first. Since every learner acts on whole chunks, from here on we write $a$ for a chunk and treat it as a vector in $\R^d$ with $d = H d_a$. Because the horizon is finite, the learners also observe the fraction of the episode remaining, which keeps the value function Markov in the augmented state. We write $s$ for this augmented input (Appendix~\ref{app:impl}).
+
+A policy $\pi(a \mid s)$ is a distribution over chunks, and its action critic $Q(s, a)$ estimates the expected discounted return of executing chunk $a$ in state $s$ and following $\pi$ afterwards. Following TD3~\cite{fujimoto2018td3}, we train twin action critics $Q_{A,1}$ and $Q_{A,2}$, written $\QA$ together, and keep target copies $\bar{Q}_{A,1}$ and $\bar{Q}_{A,2}$ whose weights track the critics by Polyak averaging with rate $\tau_{\mathrm{ema}}$. A chunk transition $(s, a, \{R_m\}_{m<n}, s', \mathrm{done}, n)$ stores the state, the chunk, the rewards $R_m$ of its $n$ executed steps, the next state $s'$, and a flag $\mathrm{done} \in \{0, 1\}$ that equals $1$ when the episode ended during the chunk (by success or at $T_{\max}$). Each critic $Q_{A,i}$ minimizes $\big(Q_{A,i}(s, a) - y\big)^2$ toward the target
 \begin{equation}
-  y = \sum_{m=0}^{n-1} \gamma^m r_m + \gamma^n (1 - \mathrm{done}) \min_{i \in \{1,2\}} \bar{Q}_{A,i}(s', \mathbf{a}'),
+  y = \sum_{m=0}^{n-1} \gamma^m R_m + \gamma^n (1 - \mathrm{done}) \min_{i \in \{1,2\}} \bar{Q}_{A,i}(s', a'),
   \label{eq:td_target}
 \end{equation}
-where $\bar{Q}_{A,i}$ are target action critics and $\mathbf{a}'$ is sampled from the current policy at $s'$.
+where $a' \sim \pi(\cdot \mid s')$ is a chunk drawn from the current policy at the next state.
 
-\subsection{Frozen Flow-Matching Behavior Cloning}
-A conditional flow-matching BC policy defines a velocity field $v_\phi(t, x, s)$ over actions (or action chunks) $x \in \R^d$ for $t \in [0, 1]$, trained on demonstrations $(s, a) \sim \mathcal{D}$ via straight-line conditional flow matching:
+\subsection{Conditional Flow Matching}
+\label{sec:fm}
+Flow matching~\cite{lipman2023flow} learns a generative model that transports a simple source distribution, here the standard Gaussian $\N(0, I)$ on $\R^d$, to a data distribution on $\R^d$, here the distribution of demonstrated chunks at a state. The transport is an ODE. A velocity field $v(t, x, s) \in \R^d$, which depends on the flow time $t \in [0, 1]$ (unrelated to environment time), the current point $x \in \R^d$, and the state $s$, moves a noise sample $z \sim \N(0, I)$ along
 \begin{equation}
-  \mathcal{L}_{\mathrm{CFM}}(\phi) = \E_{(s,a),\, x_0,\, t}\big\| v_\phi(t, x_t, s) - (a - x_0) \big\|^2,
+  \frac{dx}{dt} = v(t, x, s), \qquad x(0) = z,
+  \label{eq:flow_ode}
+\end{equation}
+and the endpoint $x(1)$ is the generated chunk. We write $\mathrm{ODE}_v(s, z) = x(1)$ for this endpoint.
+
+A velocity whose ODE carries $\N(0, I)$ onto the data is not known in closed form, and conditional flow matching learns one without simulating the ODE. Given a dataset $\mathcal{D}$ of state--chunk pairs $(s, a)$, it pairs each demonstrated chunk $a$ with a noise sample $x_0 \sim \N(0, I)$ and fixes the straight path between them,
+\begin{equation}
+  x_t = (1 - t)\,x_0 + t\,a, \qquad \frac{dx_t}{dt} = a - x_0,
+  \label{eq:path}
+\end{equation}
+which starts at the noise ($t = 0$), ends at the demonstration ($t = 1$), and moves with constant velocity $a - x_0$. A network $v_\phi(t, x, s)$ with parameters $\phi$ is regressed onto this velocity at a time $t$ drawn from the uniform distribution $\U(0, 1)$:
+\begin{equation}
+  \mathcal{L}_{\mathrm{CFM}}(\phi) = \E_{(s, a) \sim \mathcal{D},\, x_0,\, t}\big\| v_\phi(t, x_t, s) - (a - x_0) \big\|^2.
   \label{eq:cfm}
 \end{equation}
-where $x_0 \sim \N(0, I)$, $t \sim \U(0, 1)$, and $x_t = (1-t)x_0 + t a$. Decoding draws noise $z \sim \N(0, I)$ and integrates $\dot{x} = v_\phi(t, x, s)$ from $x(0) = z$ to $t = 1$:
+Many such paths pass through the same point $x$ at time $t$, so the minimizer of~\eqref{eq:cfm} is their average velocity, $v^\star(t, x, s) = \E[a - x_0 \mid x_t = x, s]$, and integrating~\eqref{eq:flow_ode} with $v^\star$ carries $\N(0, I)$ onto the demonstrated chunks at $s$~\cite{lipman2023flow}. Sampling draws $z \sim \N(0, I)$ and integrates~\eqref{eq:flow_ode} with a fixed number of Euler or RK4 steps (Table~\ref{tab:config}). The training noise $x_0$ and the sampling noise $z$ have the same distribution; we reserve $z$ for the noise fed to the decoder, which steering will control.
+
+\subsection{Frozen Flow-Matching Behavior Cloning}
+We train $v_\phi$ on each task's demonstrations with~\eqref{eq:cfm}, then freeze it and write $\vbc \equiv v_\phi$; it is never updated again. Integrating~\eqref{eq:flow_ode} with $v = \vbc$ defines the BC decoder
 \begin{equation}
-  a = \fbc(s, z) = \mathrm{ODE}_{v_\phi}(s, z).
+  a = \fbc(s, z) = \mathrm{ODE}_{\vbc}(s, z).
   \label{eq:ode}
 \end{equation}
-After pretraining, $\vbc \equiv v_\phi$ is permanently frozen. Because $\fbc(s, \cdot)$ is deterministic for fixed $s$, all policy stochasticity enters through $z$. On Robomimic state tasks, the 6-D continuous arm command is tanh-squashed from the ODE output while the discrete gripper command $\in \{-1, 0, 1\}$ is sampled from a frozen categorical head (marginalized by 8 Monte Carlo draws during critic evaluation). On Robomimic image tasks, the gripper is the 7th continuous coordinate in $H=4$ chunks, decoded with 8 Euler steps (rather than 1-step rectified flow decoding) so that $\fbc(s, z)$ retains usable dependence on $z$.
+For fixed $s$ the map $z \mapsto \fbc(s, z)$ is deterministic, so all policy stochasticity enters through $z$, and the BC policy $\pi_{\mathrm{BC}}$ is the distribution of decoded chunks under Gaussian noise,
+\begin{equation}
+  a \sim \pi_{\mathrm{BC}}(\cdot \mid s) \iff a = \fbc(s, z),\quad z \sim \N(0, I).
+  \label{eq:bc_pushforward}
+\end{equation}
+Because it is the solution map of an ODE, $z \mapsto \fbc(s, z)$ is invertible, so each chunk BC can produce corresponds to exactly one noise. For bounded action spaces we learn the flow in pre-squash coordinates and execute the $\tanh$ of the ODE output, which preserves invertibility. Domain-specific parameterizations, such as discrete gripper heads and chunk decoding, are described in Appendix~\ref{app:impl}.
 
 \subsection{Latent-Noise Steering (DSRL-NA)}
-DSRL~\cite{wagenmaker2025dsrl} improves a frozen decoder $f(s, z)$ by learning a diagonal Gaussian noise policy $\piw(z \mid s) = \N(\mu_\omega(s), \operatorname{diag}(\sigma_\omega(s)^2))$ with bounded mean $\mu_\omega(s) = 2\tanh(\cdot)$ and standard deviation $\sigma_\omega(s) \in [0.2, 1]$. We use the noise-aliasing variant (DSRL-NA), comprising three networks:
+DSRL~\cite{wagenmaker2025dsrl} improves a frozen decoder without changing its weights by learning a policy over the decoder's input noise. We write $f(s, z)$ for the decoder that maps a noise $z$ to the executed chunk: $f = \fbc$ in DSRL, and $f$ is the corrected decoder of Section~\ref{sec:method} in Dual RL. A network with parameters $\omega$ outputs a mean $\mu_\omega(s) \in \R^d$, bounded by $\|\mu_\omega(s)\|_\infty \le \mu_{\max}$, and a per-coordinate standard deviation $\sigma_\omega(s) \in [\sigma_{\min}, 1]^d$, which define the diagonal Gaussian noise policy $\piw(z \mid s) = \N\big(\mu_\omega(s), \operatorname{diag}(\sigma_\omega(s)^2)\big)$. In DSRL, executing $a = \fbc(s, z)$ with $z \sim \piw(\cdot \mid s)$ induces the steered policy
+\begin{equation}
+  a \sim \pi_{\mathrm{steer}}(\cdot \mid s) \iff a = \fbc(s, z),\quad z \sim \piw(\cdot \mid s).
+  \label{eq:steer_pushforward}
+\end{equation}
+We use the noise-aliasing variant (DSRL-NA), in which the critic over noise is not trained by TD but distilled from the action critic through the decoder. It comprises three networks:
 \begin{itemize}
-  \item \textbf{Action critic} $\QA(s, a)$ (twin MLPs): trained by TD regression to~\eqref{eq:td_target} on executed transitions.
-  \item \textbf{Noise critic} $\QW(s, z)$ (twin MLPs): distilled from $\QA$ through the decoder $f$,
+  \item \textbf{Action critic} $\QA(s, a)$: the twin critics of Section~\ref{sec:mdp}, trained by TD regression to~\eqref{eq:td_target} on executed transitions, with next chunk $a' = f(s', z')$, $z' \sim \piw(\cdot \mid s')$.
+  \item \textbf{Noise critic} $\QW(s, z)$: twin MLPs $Q_{W,1}$ and $Q_{W,2}$ that predict the value of the chunk a noise decodes to. They are distilled from $\QA$ through the decoder $f$,
   \begin{equation}
-    \mathcal{L}_W = \E_{s, z}\!\left[\big(Q_{W,i}(s, z) - \min_j Q_{A,j}(s, f(s, z))\big)^2\right],
+    \begin{aligned}
+    \mathcal{L}_W = \sum_{i=1}^{2} \E_{s, z}\Big(&Q_{W,i}(s, z) \\
+    &- \min_{i'} Q_{A,i'}\big(s, f(s, z)\big)\Big)^2,
+    \end{aligned}
     \label{eq:qw_distill}
   \end{equation}
-  with $z$ sampled 50\% from $\N(0, I)$ and 50\% from $\piw(\cdot \mid s)$, exploiting noise aliasing without differentiating the ODE.
-  \item \textbf{Noise policy} $\piw(z \mid s)$: trained via reparameterized gradients through $\QW$ under a KL penalty toward the prior:
+  with $s$ drawn from the replay buffer and $z$ from a mixture of the prior $\N(0, I)$ and the current policy $\piw(\cdot \mid s)$, so that $\QW$ is accurate both where the policy acts and where the KL term pulls it. The ODE is never differentiated.
+  \item \textbf{Noise policy} $\piw(z \mid s)$: trained with reparameterized gradients through $\QW$, under a KL penalty of weight $\beta > 0$ toward the prior $\N(0, I)$:
   \begin{equation}
     \begin{aligned}
     \max_\omega\; &\E_{z \sim \piw(\cdot \mid s)}\!\left[\min_i Q_{W,i}(s, z)\right] \\
@@ -143,7 +169,26 @@ DSRL~\cite{wagenmaker2025dsrl} improves a frozen decoder $f(s, z)$ by learning a
     \label{eq:dsrl_actor}
   \end{equation}
 \end{itemize}
-The KL weight $\beta > 0$ determines how far steering may move $z$ away from the Gaussian prior.
+
+\subsection{What Steering Optimizes}
+\label{sec:steer_opt}
+We now make precise what~\eqref{eq:dsrl_actor} optimizes and where its two limits come from. Throughout this subsection, $\QW$ and $\QA$ denote the minimum over the corresponding twin critics, and we assume distillation has converged, so that $\QW(s, z) = \QA(s, \fbc(s, z))$.
+
+\textbf{The noise-space KL is a trust region around BC.} Applying the same deterministic map to both distributions cannot increase their KL divergence (data-processing inequality), so by~\eqref{eq:bc_pushforward} and~\eqref{eq:steer_pushforward}
+\begin{equation}
+  \KL\big(\pi_{\mathrm{steer}}(\cdot \mid s)\,\|\,\pi_{\mathrm{BC}}(\cdot \mid s)\big) \le \KL\big(\piw(\cdot \mid s)\,\|\,\N(0, I)\big),
+  \label{eq:kl_dpi}
+\end{equation}
+with equality when $\fbc(s, \cdot)$ is invertible. The penalty in~\eqref{eq:dsrl_actor}, although computed on the noise, therefore bounds how far the executed action distribution may move from BC.
+
+\textbf{The optimal steered policy reweights BC.} Over all distributions on $z$, the per-state objective~\eqref{eq:dsrl_actor} is maximized by the Gibbs distribution $\pi^\star_\omega(z \mid s) \propto \N(z; 0, I)\exp(\QW(s, z)/\beta)$, where $\N(z; 0, I)$ is the standard Gaussian density at $z$. When $\fbc(s, \cdot)$ is invertible, a change of variables gives the corresponding action policy
+\begin{equation}
+  \pi^\star_{\mathrm{steer}}(a \mid s) \propto \pi_{\mathrm{BC}}(a \mid s)\,\exp\!\big(\QA(s, a)/\beta\big).
+  \label{eq:tilted_bc}
+\end{equation}
+The Gaussian noise policy approximates this target within its family. Steering can therefore only reweight what BC already does: an action is preferred over another only if its value advantage, divided by $\beta$, exceeds its log-density deficit under $\pi_{\mathrm{BC}}$. As $\beta \to 0$ the objective approaches $\max_z \QW(s, z)$, and the mean bound $\mu_{\max}$, rather than the KL term, limits how far the policy moves.
+
+\textbf{Steering requires a noise-sensitive flow.} Steering affects the executed action only through the flow. Shifting the noise mean by $\mu$ costs $\beta\|\mu\|^2/2$ in the KL term of~\eqref{eq:dsrl_actor}, regardless of the flow. The benefit of the shift, however, comes from the change in $\QW(s, z) = \QA(s, \fbc(s, z))$, and this change is small when the decoded action barely moves with the noise. The optimal shift is therefore at most proportional to the flow's sensitivity to its noise divided by $\beta$. The resulting change in the executed action is at most proportional to the square of that sensitivity, because the already small shift passes through a flow that barely responds to it. For the image policies analyzed in Section~\ref{sec:diagnostics}, whose actions barely depend on their noise, steering therefore leaves the action essentially unchanged unless $\beta$ is reduced. This motivates a correction that changes actions directly rather than through $z$, which is the starting point of Section~\ref{sec:method}.
 
 % ============================================================================
 \section{Going Beyond DSRL: Dual RL}
@@ -151,68 +196,33 @@ The KL weight $\beta > 0$ determines how far steering may move $z$ away from the
 
 To overcome DSRL's fixed-decoder and noise-sensitivity limitations without unfreezing $\vbc$ or backpropagating through the ODE, \textbf{Dual RL} jointly learns latent-noise steering and a bounded residual flow correction coupled through one shared action critic (Fig.~\ref{fig:arch}).
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\definecolor{amber}{RGB}{255,235,190}
-\resizebox{\columnwidth}{!}{%
-\begin{tikzpicture}[
-  font=\footnotesize,
-  box/.style={draw, rounded corners=3pt, minimum height=0.68cm, align=center, inner sep=4pt, line width=0.7pt},
-  frozen/.style={box, fill=gray!14, draw=gray!70},
-  steer/.style={box, fill=cyan!12, draw=cyan!65!black},
-  reshape/.style={box, fill=red!10, draw=red!65!black},
-  critic/.style={box, fill=amber, draw=orange!75!black},
-  arr/.style={-{Stealth[length=2mm]}, line width=0.75pt},
-  darr/.style={-{Stealth[length=2mm]}, dashed, line width=0.65pt}
-]
-  \node[steer, minimum width=2.15cm] (pi) {Noise Policy\\$\piw(z\mid s)$};
-  \node[frozen, minimum width=2.25cm, right=0.65cm of pi, yshift=0.60cm] (vbc) {Frozen BC Flow\\$\vbc(t, x, s)$};
-  \node[reshape, minimum width=2.25cm, right=0.65cm of pi, yshift=-0.60cm] (gth) {Residual Field\\$r\tanh(g_\theta(s, x, t))$};
-  \node[draw, circle, inner sep=1.5pt, right=0.45cm of vbc, yshift=-0.60cm, line width=0.75pt] (plus) {$+$};
-  \node[box, fill=white, minimum width=1.55cm, right=0.35cm of plus] (ode) {ODE Solver\\$a = \ftheta(s, z)$};
-
-  \node[steer, minimum width=2.35cm, below=1.45cm of pi, xshift=0.35cm] (qw) {Noise Critic\\$\QW(s, z)$ (distilled)};
-  \node[critic, minimum width=2.55cm, right=1.55cm of qw] (qa) {Shared Action Critic\\$\QA(s, a)$ (TD)};
-
-  \draw[arr] (pi.east) -- ++(0.26,0) |- (vbc.west);
-  \draw[arr] (pi.east) -- ++(0.26,0) |- (gth.west);
-  \node[above, font=\scriptsize] at ([xshift=0.14cm]pi.east) {$z$};
-  \draw[arr] (vbc.east) -| (plus.north);
-  \draw[arr] (gth.east) -| (plus.south);
-  \draw[arr] (plus.east) -- (ode.west);
-
-  \draw[arr] (ode.south) |- (qa.east);
-  \draw[darr, draw=cyan!65!black] (qa.west) -- node[above, font=\scriptsize, text=cyan!55!black]{distill via $\ftheta$} (qw.east);
-  \draw[darr, draw=cyan!65!black] ([xshift=-0.35cm]qw.north) -- node[left, font=\scriptsize, text=cyan!55!black, align=right]{$\nabla_\omega$\\+ KL} (pi.south);
-
-  \draw[darr, draw=red!65!black] ([xshift=-0.45cm]qa.north) |- ([yshift=-0.38cm]gth.south) -- ([xshift=0.15cm]gth.south);
-  \node[font=\scriptsize, text=red!65!black, align=left, anchor=west] at ([xshift=-0.35cm, yshift=0.48cm]qa.north) {KL-capped\\$w_j \propto e^{\QA/\tau_s}$};
-\end{tikzpicture}%
-}
-\caption{Architecture of Dual RL. The BC velocity field $\vbc$ remains strictly frozen. A zero-initialized bounded residual $r\tanh(g_\theta)$ reshapes the flow into $\vtheta = \vbc + r\tanh(g_\theta)$, while $\piw$ steers its input $z$. Both learners share one action critic $\QA$ without ODE backpropagation: $\piw$ updates via distilled noise critic $\QW$ (blue), and $g_\theta$ updates via KL-capped critic-weighted flow matching on frozen-BC candidates drawn from $\piw$ (red).}
+\includegraphics[width=0.8\textwidth]{figures/fig_dsrl_vs_dual.png}
+\caption{DSRL versus Dual RL. Noise samples $z$ come from the noise policy $\piw(z \mid s)$ (blue rings), which steering moves away from the prior $\N(0, I)$ (gray rings), and a flow ODE carries them to actions in $\mathcal{A}$, where the orange blobs show $\pi_{\mathrm{BC}}$. Blue arrows train the noise policy: the action critic $\QA$ is fit by TD, distilled into the noise critic $\QW$ through the decoder, and $\piw$ ascends $\QW$ under a KL penalty to $\N(0, I)$. (a) DSRL keeps the BC flow frozen, so steering can only choose among actions the BC flow already produces. (b) Dual RL adds a bounded residual $r\tanh g_\theta$ to the BC velocity, which shifts the executed policy $\pi_\theta$ (red). Red arrows train this residual: candidate noises $z_j \sim \piw$ are decoded by the frozen BC flow into $a_j$, scored by $\QA$, and fit by weighted flow matching with $w_j \propto \exp(q_j / \tau_s)$, drawn as dot size (Eq.~\eqref{eq:wcfm}).}
 \label{fig:arch}
-\end{figure}
+\end{figure*}
 
 \subsection{Bounded Residual Velocity Field}
-We augment the frozen velocity field with a bounded residual MLP $g_\theta(s, x, t)$:
+We augment the frozen velocity field with a residual MLP $g_\theta(t, x, s) \in \R^d$ with parameters $\theta$, which takes the same inputs as $\vbc$. Its output is squashed by $\tanh$ and scaled by a bound $r$, so the correction changes each velocity coordinate by at most $r$:
 \begin{equation}
-  \vtheta(t, x, s) = \vbc(t, x, s) + r\,\tanh\!\big(g_\theta(s, x, t)\big), \qquad r = 0.5.
+  \vtheta(t, x, s) = \vbc(t, x, s) + r\,\tanh\!\big(g_\theta(t, x, s)\big).
   \label{eq:res_flow}
 \end{equation}
-The output layer of $g_\theta$ is zero-initialized, so $\vtheta \equiv \vbc$ and $\ftheta(s, z) \equiv \fbc(s, z)$ identically at initialization. All rollouts, TD targets~\eqref{eq:td_target}, and noise-critic distillations~\eqref{eq:qw_distill} use the \emph{corrected} decoder $\ftheta = \mathrm{ODE}_{\vtheta}$, ensuring that both steering and reshaping improve the same executed policy.
+Integrating~\eqref{eq:flow_ode} with $v = \vtheta$ defines the \emph{corrected} decoder $\ftheta(s, z) = \mathrm{ODE}_{\vtheta}(s, z)$, and the executed policy $\pi_\theta$ is the distribution of $\ftheta(s, z)$ under $z \sim \piw(\cdot \mid s)$. The output layer of $g_\theta$ is zero-initialized, so $\vtheta \equiv \vbc$ and $\ftheta \equiv \fbc$ at initialization. All rollouts, TD targets~\eqref{eq:td_target}, and noise-critic distillations~\eqref{eq:qw_distill} use $f = \ftheta$, so that steering and reshaping improve the same executed policy.
 
 \subsection{Actor-Aware Critic-Weighted Flow Matching}
-Every $K = 5$ critic updates, we sample $S$ replay states ($S = 64$ on Robomimic, $S = 32$ on light tasks). For each state $s$, we draw $M = 32$ candidate noises from the \emph{current steering policy} and decode them through the \emph{frozen BC flow}:
+Every $K$ critic updates, we sample $S$ states from the replay buffer, and for each sampled state $s$ we draw $M$ candidate noises from the \emph{current steering policy} and decode them through the \emph{frozen BC flow} (the values of $K$, $S$, $M$, and the other hyperparameters are in Appendix~\ref{app:hyper}):
 \begin{equation}
   z_j \sim \piw(\cdot \mid s), \qquad a_j = \fbc(s, z_j), \qquad j = 1, \dots, M.
   \label{eq:candidates}
 \end{equation}
-Each candidate is scored by the twin action critic $q_j = \min_i Q_{A,i}(s, a_j)$ (marginalized over the frozen gripper head on Robomimic state tasks) and converted into state-normalized weights:
+Each candidate is scored by the pessimistic twin action critic, $q_j = \min_i Q_{A,i}(s, a_j)$ (marginalized over the frozen gripper head on Robomimic state tasks). A per-state temperature $\tau_s > 0$, chosen in Section~\ref{sec:klcap}, converts the scores into weights that sum to one over the candidates of each state:
 \begin{equation}
   w_j(s) = \frac{\exp(q_j / \tau_s)}{\sum_{k=1}^{M} \exp(q_k / \tau_s)}.
   \label{eq:weights}
 \end{equation}
-We then take one gradient step on $\theta$ minimizing weighted conditional flow matching:
+For each candidate we form the straight path~\eqref{eq:path} toward $a_j$, $x_t^{(j)} = (1-t)x_0 + t a_j$ with $x_0 \sim \N(0, I)$ and $t \sim \U(0, 1)$ (in pre-tanh space when actions are tanh-squashed). We then take one gradient step on $\theta$ that minimizes the weighted conditional flow-matching loss, averaged over the $S$ sampled states:
 \begin{equation}
   \begin{aligned}
   \mathcal{L}_{\mathrm{flow}}(\theta) = \frac{1}{S}\sum_{s}\sum_{j=1}^{M} &w_j(s)\,\E_{x_0, t}\Big\| \vtheta(t, x_t^{(j)}, s) \\
@@ -220,7 +230,7 @@ We then take one gradient step on $\theta$ minimizing weighted conditional flow 
   \end{aligned}
   \label{eq:wcfm}
 \end{equation}
-where $x_0 \sim \N(0, I)$, $t \sim \U(0, 1)$, and $x_t^{(j)} = (1-t)x_0 + t a_j$ (in pre-tanh space when tanh-squashed). Only $\theta$ receives gradients, so no ODE backpropagation is ever required.
+Only $\theta$ receives gradients and the candidates $a_j$ are fixed regression targets, so no backpropagation through the ODE is required.
 
 Two properties make~\eqref{eq:candidates}--\eqref{eq:wcfm} stable and aligned:
 \begin{itemize}
@@ -229,34 +239,36 @@ Two properties make~\eqref{eq:candidates}--\eqref{eq:wcfm} stable and aligned:
 \end{itemize}
 
 \subsection{Per-State Bisection KL Cap on Candidate Weights}
-In preliminary experiments, fixed temperatures $\tau$ either yielded flat weights or collapsed onto single outliers, while heuristic displacement-adaptive schedules drove $\tau$ to its floor ($0.01$), collapsing the effective sample size $\mathrm{ESS} = 1/\sum_j w_j^2$ to $\approx 1$ (an argmax over a noisy critic).
+\label{sec:klcap}
+In preliminary experiments, fixed temperatures $\tau$ either yielded flat weights or collapsed onto single outliers, while heuristic displacement-adaptive schedules drove $\tau$ to its floor, so the weights collapsed onto a single candidate, an argmax over a noisy critic.
 
-Following KL-bounded E-steps in REPS and MPO~\cite{peters2010reps,abdolmaleki2018mpo}, we instead select each state's temperature $\tau_s$ via bisection as the sharpest temperature satisfying
+Following KL-bounded E-steps in REPS and MPO~\cite{peters2010reps,abdolmaleki2018mpo}, we instead choose each state's temperature by bisection. Let $w(s) = (w_1(s), \dots, w_M(s))$ be the weights~\eqref{eq:weights} of state $s$, $\mathcal{H}(w(s)) = -\sum_j w_j(s) \log w_j(s)$ their entropy, $\mathrm{Uniform}(M)$ the uniform distribution over the $M$ candidates, and $c \ge 0$ a cap in nats. We select $\tau_s$ as the smallest (sharpest) temperature satisfying
 \begin{equation}
-  \KL\big(w(s)\,\|\,\mathrm{Uniform}(M)\big) = \log M - H(w(s)) \le c.
+  \KL\big(w(s)\,\|\,\mathrm{Uniform}(M)\big) = \log M - \mathcal{H}(w(s)) \le c.
   \label{eq:kl_cap}
 \end{equation}
-We ramp $c$ linearly from $0$ to $1$ nat over the first $4{,}000$ correction updates ($1{,}000$ on light tasks), maintaining $\mathrm{ESS} \approx 7$--$14$ out of $32$ on Robomimic. Note that~\eqref{eq:kl_cap} caps candidate-weight concentration rather than the continuous flow's policy KL directly; paired with $r = 0.5$ and frozen-BC anchoring, it yields smooth reshaping (Algorithm~\ref{alg:dual}).
+We ramp $c$ linearly from $0$ to its final value early in training, so the weights sharpen gradually. Note that~\eqref{eq:kl_cap} caps candidate-weight concentration rather than the continuous flow's policy KL directly; together with the bounded residual and frozen-BC anchoring, it yields smooth reshaping (Algorithm~\ref{alg:dual}).
 
 \subsection{Alternative Beyond-DSRL Variants Evaluated}
+\label{sec:variants}
 To isolate what genuinely improves upon DSRL, we also evaluate three diagnostic variants:
 \begin{itemize}
   \item \textbf{Dual (correction only):} Dual's reshaped flow $\ftheta$ executed with unsteered prior noise $z \sim \N(0, I)$, separating flow reshaping from latent steering.
   \item \textbf{Earlier Dual:} Identical to Dual RL except candidate noises come from the prior $z_j \sim \N(0, I)$ instead of $\piw$, directly ablating actor-aware alignment.
-  \item \textbf{Gated (light tasks):} Keeps DSRL strictly untouched and adds a bounded action-space residual $a' = \operatorname{clip}(a + 0.2\tanh(r_\psi(s, a)), -1, 1)$ executed only where both critics strictly agree: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$.
+  \item \textbf{Gated (D4RL):} Keeps DSRL strictly untouched and adds an action-space residual MLP $h_\psi(s, a)$ with parameters $\psi$. The corrected chunk $a' = \operatorname{clip}(a + 0.2\tanh(h_\psi(s, a)), -1, 1)$ replaces DSRL's chunk $a$ only where both critics strictly agree that it is better: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$.
 \end{itemize}
 
 \begin{algorithm}[t]
 \caption{Dual RL on a Frozen Flow-Matching Policy}
 \label{alg:dual}
 \begin{algorithmic}[1]
-  \STATE \textbf{Input:} Frozen BC flow $\vbc$, KL weight $\beta$, bound $r=0.5$, cap $c=1$, interval $K=5$, candidates $M=32$.
-  \STATE Initialize zero-output residual $g_\theta$, noise policy $\piw$ near $\N(0, I)$, twin critics $\QA, \bar{Q}_A$, noise critics $\QW$.
+  \STATE \textbf{Input:} Frozen BC flow $\vbc$, KL weight $\beta$, bound $r$, cap $c$, interval $K$, candidates $M$, states $S$, updates per decision $U$.
+  \STATE Initialize zero-output residual $g_\theta$, noise policy $\piw$ near $\N(0, I)$, twin action critics $\QA$ with targets $\bar{Q}_A$, twin noise critics $\QW$.
   \STATE Collect BC warmup episodes with $\fbc$; pre-train $\QA$ and then $(\QA, \QW, \piw)$ offline on warmup replay $\mathcal{B}$.
-  \FOR{online decision step $t = 1, 2, \dots$}
-    \STATE Sample $z \sim \piw(\cdot \mid s)$, decode $\mathbf{a} = \ftheta(s, z)$ via $\vtheta = \vbc + r\tanh(g_\theta)$; execute chunk and store in $\mathcal{B}$.
+  \FOR{each online decision at state $s$}
+    \STATE Sample $z \sim \piw(\cdot \mid s)$, decode $a = \ftheta(s, z)$ via $\vtheta = \vbc + r\tanh(g_\theta)$; execute chunk and store in $\mathcal{B}$.
     \FOR{$u = 1, \dots, U$ updates per decision}
-      \STATE Update $\QA$ by TD using~\eqref{eq:td_target} with $\ftheta$; soft-update $\bar{Q}_A$.
+      \STATE Update $\QA$ by TD using~\eqref{eq:td_target} with $\ftheta$; Polyak-update $\bar{Q}_A$.
       \STATE Distill $\QW(s, z)$ via~\eqref{eq:qw_distill} using $\ftheta$ (50/50 prior/$\piw$).
       \STATE Update $\piw$ by maximizing~\eqref{eq:dsrl_actor}.
       \IF{total critic updates $\bmod\, K = 0$}
@@ -274,150 +286,305 @@ To isolate what genuinely improves upon DSRL, we also evaluate three diagnostic 
 \label{sec:setup}
 
 \subsection{Benchmarks and Frozen Base Policies}
-We benchmark across three suites covering 11 task-observation settings (Table~\ref{tab:domains}):
+We evaluate on 9 tasks from Robomimic and D4RL. Table~\ref{tab:domains} lists the frozen BC policy and the KL weight $\beta$ of each task; the remaining settings (ODE solver, reward, horizon, and training steps) are in Appendix~\ref{app:hyper}.
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
-\caption{Summary of Benchmark Domains, Frozen BC Policies, and RL Configurations.}
+\caption{Benchmarks, Frozen BC Policies, and KL Weights.}
 \label{tab:domains}
-\setlength{\tabcolsep}{4pt}
 \footnotesize
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llllllcc@{}}
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lllcc@{}}
 \toprule
-\textbf{Domain} & \textbf{Tasks} & \textbf{Frozen BC Architecture} & \textbf{Chunk $H$ / Solver} & \textbf{Reward / $\gamma$} & \textbf{Horizon} & \textbf{Steps} & \textbf{$\beta$} \\
+\textbf{Domain} & \textbf{Tasks} & \textbf{Frozen BC policy} & $H$ & $\beta$ \\
 \midrule
-Robomimic (state) & Can, Lift & $2{\times}128$ MLP + cat.\ gripper & $H{=}1$ / 16 RK4 & $+40$ on succ.\ / $0.997$ & 300 & 20k & 3 \\
-Robomimic (state) & Square & $4{\times}512$ EMA MLP + cat.\ gripper & $H{=}4$ / 16 RK4 & $+40$ on succ.\ / $0.997$ & 500 & 40k & 3 \\
-Robomimic (image) & Can, Square, Lift & ViT ($96{\times}96$) + 9-D proprio + $3{\times}512$ & $H{=}4$ / 8 Euler & $+40$ on succ.\ / $0.997$ & 300--400 & 20k--40k & 3, 0.1 \\
-PushT (state) & PushT & $3{\times}256$ MLP (10k updates) & $H{=}4$ / 8 steps & Coverage / $0.99$ & 300 & 20k & 0.03 \\
-D4RL Navigation & PointMaze U-Maze, Med. & $3{\times}256$ MLP (10k updates) & $H{=}1$ / 8 steps & $+1$/step at goal / $0.99$ & 300, 600 & 20k & 0.03 \\
-D4RL Manipulation & Adroit Pen, Door & $3{\times}256$ MLP (10k updates) & $H{=}1$ / 8 steps & Scaled dense / $0.99$ & 200 & 20k & 0.03 \\
+Robomimic state & Lift, Can & $2{\times}128$ MLP & 1 & 3 \\
+Robomimic state & Square & $4{\times}512$ MLP & 4 & 3 \\
+Robomimic image & Lift, Can, Square & ViT + $3{\times}512$ MLP & 4 & 0.1 \\
+D4RL & PointMaze U-Maze, Med. & $3{\times}256$ MLP & 1 & 0.03 \\
+D4RL & Adroit Pen & $3{\times}256$ MLP & 1 & 0.03 \\
 \bottomrule
-\end{tabular}%
-}
-\end{table*}
+\end{tabular}
+\end{table}
 
-\textbf{Robomimic state~\cite{mandlekar2021matters}.} Proficient-human demonstrations for Lift, Can, and Square. Single-step flows ($H=1$, $2{\times}128$ MLP) reach $49.5\%$ on Lift and $61.0\%$ on Can, while single-step Square BC achieved only $15\%$; moving Square to an EMA $4{\times}512$ chunked flow ($H=4$) raises BC success to $73.5\%$.
+\begin{figure}[t]
+\centering
+\setlength{\tabcolsep}{1pt}
+\renewcommand{\arraystretch}{0.5}
+\begin{tabular}{@{}c@{\hspace{3pt}}ccc@{}}
+ & \footnotesize Lift & \footnotesize Can & \footnotesize Square \\[2pt]
+\raisebox{0.15\columnwidth}{\rotatebox[origin=c]{90}{\footnotesize Scene}} &
+\includegraphics[width=0.3\columnwidth]{figures/task_lift.png} &
+\includegraphics[width=0.3\columnwidth]{figures/task_can.png} &
+\includegraphics[width=0.3\columnwidth]{figures/task_square.png} \\
+\raisebox{0.15\columnwidth}{\rotatebox[origin=c]{90}{\footnotesize Image obs.}} &
+\includegraphics[width=0.3\columnwidth]{figures/task_lift_obs.png} &
+\includegraphics[width=0.3\columnwidth]{figures/task_can_obs.png} &
+\includegraphics[width=0.3\columnwidth]{figures/task_square_obs.png} \\
+\end{tabular}
+\caption{Robomimic tasks. Top: the scene during a Dual RL rollout on Lift (lift the cube), Can (move the can into its bin) and Square (place the nut on the square peg). Bottom: the $96{\times}96$ image the visuomotor policy observes (wrist camera for Lift and Can, front camera for Square).}
+\label{fig:robomimic_tasks}
+\end{figure}
 
-\textbf{Robomimic image.} Visuomotor Can, Square, and Lift using ReinFlow's 1-Rectified-Flow architecture~\cite{zhang2025reinflow}: a ViT over $96{\times}96$ RGB images (wrist camera for Can/Lift; front camera for Square) fused with 9-D proprioception into a 137-D embedding and a $3{\times}512$ MLP outputting $4{\times}7$-D chunks. We use ReinFlow's released checkpoints for Can and Square, and train Lift with ReinFlow's recipe (100 demos, 2000 epochs). We decode with 8 Euler steps (clipped to $[-1, 1]$ per step) rather than 1 step, since 1-step decoding removes noise dependence and leaves nothing for steering to optimize.
+\textbf{Robomimic state~\cite{mandlekar2021matters}.} Proficient-human demonstrations for Lift, Can, and Square (Fig.~\ref{fig:robomimic_tasks}). Lift and Can use single-step flows ($H=1$). On Square a single-step flow succeeded on only $15\%$ of starts, so we use a larger chunked flow ($H=4$) with EMA weights (Table~\ref{tab:domains}).
 
-\textbf{PushT and D4RL~\cite{chi2023diffusion,fu2020d4rl}.} Five state tasks---PushT ($H=4$, 2-D), PointMaze U-Maze and Medium ($H=1$, 2-D), and Adroit Pen (24-D) and Door (28-D)---each with a $3{\times}256$ flow BC policy (10k updates). Adroit rewards are scaled ($0.0227$ Pen, $0.068$ Door) during learning only; all reported metrics use raw environment rewards and standard D4RL normalization.
+\textbf{Robomimic image.} Visuomotor Lift, Can, and Square use ReinFlow's flow policies~\cite{zhang2025reinflow}: a ViT encodes the camera image, which is combined with proprioception, and an MLP outputs chunks of $H = 4$ actions (Table~\ref{tab:domains}). We use ReinFlow's released checkpoints for Can and Square and train Lift with ReinFlow's recipe. We decode with 8 Euler steps rather than ReinFlow's single step, because with a single step the action barely depends on the noise and steering has little to optimize.
+
+\textbf{D4RL~\cite{fu2020d4rl}.} PointMaze U-Maze, PointMaze Medium, and Adroit Pen each use an MLP flow BC policy (Table~\ref{tab:domains}). All reported metrics use the raw environment reward.
+
+\textbf{KL weight $\beta$.} The weight $\beta$ in~\eqref{eq:dsrl_actor} limits how far steering may move the noise away from the prior (Section~\ref{sec:steer_opt}), and DSRL and Dual RL always use the same $\beta$. On Robomimic state tasks we use $\beta = 3$, which is calibrated to the success-only reward of Section~\ref{sec:reward}. Image policies barely change their action when the noise changes, so with $\beta = 3$ steering leaves them almost unchanged (Section~\ref{sec:diagnostics}); we therefore use $\beta = 0.1$ on image tasks and report $\beta = 3$ in Appendix~\ref{app:results}. D4RL tasks use $\beta = 0.03$.
 
 \subsection{Reward Design for Sparse Manipulation}
-Early Robomimic runs used a per-step penalty ($r = -1$/step, $+5$ at success, $\gamma = 0.99$). At $T = 110$, a success yields $V_s(T) = -\frac{1-\gamma^T}{1-\gamma} + 5\gamma^{T-1}$ versus timeout $V_f = -\frac{1-\gamma^{300}}{1-\gamma}$, giving a success gap $V_s - V_f = 29.9$ and marginal speed value $-\partial V_s / \partial T = 0.348$/step. One success was thus priced at only $\sim 86$ steps of speed: finishing 12 steps faster across $75\%$ of episodes outweighed $\sim 10$ points of success rate, causing reshaping to win on return while losing on success.
+\label{sec:reward}
+Early Robomimic runs used a penalty of $-1$ per step and a bonus of $+5$ at success. Under this reward a success was worth only as much as finishing about 86 steps sooner, so a policy could raise its return by finishing faster even while it succeeded less often, and reshaping did exactly that.
 
-We therefore adopt a \emph{success-only} reward on all Robomimic tasks: $r = 40 \cdot \mathbf{1}[\text{success}]$ with $\gamma = 0.997$ (episode ends upon success). At $T = 110$, the success gap stays matched ($V_s - V_f = 28.8$, keeping $\beta = 3$ calibrated), while one success is now worth $\sim 333$ steps of speed.
+We therefore adopt a \emph{success-only} reward on all Robomimic tasks, $R = 40 \cdot \mathbf{1}[\text{success}]$ with $\gamma = 0.997$, and end each episode at success. It keeps the value difference between success and failure about the same, so $\beta = 3$ stays calibrated, while a success is now worth about 333 steps of speed.
 
-\subsection{Paired Evaluation Protocol}
-Every method is trained across 3 seeds ($0, 1, 2$). Full hyperparameters are listed in Appendix~\ref{app:hyper} (Table~\ref{tab:hyper}). Each checkpoint is evaluated on held-out starts---200 starts on Robomimic (seeds 60000--60199; 600 pooled episodes/method) and 50 starts on light tasks (150 pooled episodes/method)---using identical per-episode noise seeds, with frozen BC re-evaluated inside every job.\footnote{Image Square BC scores $0.360$ on A30 GPUs ($\beta=3$ job) and $0.400$ on A100 GPUs ($\beta=0.1$ job); all comparisons are strictly paired within each job.} We report pooled success rate (or return / D4RL normalized score), mean steps per successful episode, discordant start counts with two-sided exact binomial sign-test $p$-values, and paired step or return differences (mean $\pm$ SE).
+\subsection{Evaluation Protocol}
+Every method is trained with 3 seeds, and full hyperparameters are listed in Appendix~\ref{app:hyper}. Each trained policy is evaluated on held-out start states, 200 on Robomimic and 50 on D4RL. All methods see the same start states and the same per-episode noise, and frozen BC is re-evaluated in every run. We report the success rate and, on Robomimic, the mean number of steps of successful episodes; episodes end at success, so fewer steps means faster completion. On D4RL we report success only, since PointMaze and Adroit episodes run to the horizon; returns and normalized scores are in Appendix~\ref{app:results}. We call a difference in success significant when a two-sided sign test over the starts solved by only one of the two methods gives $p < 0.05$ (Appendix~\ref{app:results}).
 
 % ============================================================================
 \section{Results: Can We Go Beyond DSRL?}
 \label{sec:results}
 
-\subsection{Main Performance and Execution Speed}
-Table~\ref{tab:main_results} summarizes all 11 settings, Fig.~\ref{fig:main_results} plots held-out success rates and paired step reductions, and Table~\ref{tab:paired} provides exact paired statistical comparisons.
-
-\begin{table*}[t]
-\centering
-\caption{Main Results Across Robomimic (State and Image), PushT, and D4RL (600 Paired Episodes/Method on Robomimic; 150 on Light Tasks). Bold Marks Best of BC, DSRL, and Dual.}
-\label{tab:main_results}
-\setlength{\tabcolsep}{4.5pt}
-\footnotesize
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llcccccccc@{}}
-\toprule
-& & \multicolumn{4}{c}{\textbf{Success Rate / Score}} & & \multicolumn{3}{c}{\textbf{Steps / Success ($\downarrow$)}} \\
-\cmidrule(lr){3-6} \cmidrule(lr){8-10}
-\textbf{Domain} & \textbf{Task ($\beta$)} & \textbf{BC} & \textbf{DSRL} & \textbf{Dual (ours)} & \textbf{Dual (corr.)} & & \textbf{BC} & \textbf{DSRL} & \textbf{Dual} \\
-\midrule
-\multirow{3}{*}{Robomimic (state)}
- & Can ($\beta=3$)    & 0.610 & \textbf{0.725} & 0.707 & 0.720 & & 119 & 117 & \textbf{111} \\
- & Lift ($\beta=3$)   & 0.495 & 0.577 & \textbf{0.622} & 0.593 & & 57 & 51 & \textbf{44} \\
- & Square ($\beta=3$) & 0.735 & \textbf{0.797} & 0.777 & 0.750 & & 168 & 155 & \textbf{142} \\
-\midrule
-\multirow{5}{*}{Robomimic (image)}
- & Can ($\beta=3$)      & 0.745 & 0.743 & \textbf{0.752} & 0.768 & & 164 & 165 & \textbf{157} \\
- & Can ($\beta=0.1$)    & 0.740 & 0.750 & \textbf{0.785} & 0.792 & & 164 & 156 & \textbf{152} \\
- & Square ($\beta=3$)   & \textbf{0.360} & 0.353 & 0.355 & 0.340 & & 225 & 229 & \textbf{208} \\
- & Square ($\beta=0.1$) & \textbf{0.400} & 0.360 & 0.390 & 0.350 & & 234 & 218 & \textbf{211} \\
- & Lift ($\beta=0.1$)   & 0.867 & 0.960 & \textbf{0.970} & 0.962 & & 65 & 44 & \textbf{40} \\
-\midrule
-\multirow{5}{*}{PushT \& D4RL ($\beta=0.03$)}
- & PushT (return)            & \textbf{35.9} & 31.8 & 30.5 & 30.7 & & --- & --- & --- \\
- & PointMaze U-Maze (return) & 105.3 & 161.8 & \textbf{178.8} & 115.9 & & \multicolumn{3}{c}{(100\% succ.; higher return = faster)} \\
- & PointMaze Medium (score)  & 2.0 (0.600) & 65.6 (0.567) & \textbf{77.6 (0.700)} & 8.1 (0.827) & & \multicolumn{3}{c}{(600-step horizon)} \\
- & Adroit Pen (score)        & 36.1 (0.580) & 38.8 (0.640) & \textbf{43.2} (0.593) & 40.5 (0.740) & & \multicolumn{3}{c}{(200-step horizon)} \\
- & Adroit Door (score)       & 0.2 (0.000) & 0.1 (0.000) & 0.2 (0.000) & 0.2 (0.000) & & --- & --- & --- \\
-\bottomrule
-\end{tabular}%
-}
-\end{table*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_main_results.pdf}
-\caption{Performance and execution speedup across benchmarks. (a) Held-out success rates on Robomimic state ($\beta=3$), Robomimic image ($\beta=0.1$), and PointMaze Medium; stars indicate statistically significant Dual RL gains over DSRL via paired sign test ($^*p<0.05$, $^{**}p<0.01$). (b) Paired step reduction on mutually solved Robomimic starts ($\pm 1$ SE). Dual RL finishes faster than both BC and DSRL across all 8 Robomimic settings.}
-\label{fig:main_results}
-\end{figure*}
-
-\begin{table*}[t]
-\centering
-\caption{Paired Statistical Comparisons on Identical Held-Out Starts and Noise Seeds.}
-\label{tab:paired}
-\setlength{\tabcolsep}{6pt}
-\footnotesize
-\begin{tabular}{@{}lllccr@{}}
-\toprule
-\textbf{Domain} & \textbf{Task ($\beta$)} & \textbf{Comparison} & \textbf{Only 1st / 2nd} & \textbf{$p$ (sign test)} & \textbf{Paired $\Delta$ (1st $-$ 2nd)} \\
-\midrule
-\multirow{6}{*}{Robomimic (state)}
- & Can ($\beta=3$)    & Dual vs.\ DSRL & 70 / 81   & 0.416 & $-6.1 \pm 0.7$ steps \\
- & Can ($\beta=3$)    & Dual vs.\ BC   & 124 / 66  & $<0.001$ & $-6.9 \pm 0.8$ steps \\
- & Lift ($\beta=3$)   & Dual vs.\ DSRL & 118 / 91  & 0.072 & $-6.3 \pm 1.1$ steps \\
- & Lift ($\beta=3$)   & Dual vs.\ BC   & 143 / 67  & $<0.001$ & $-12.7 \pm 2.5$ steps \\
- & Square ($\beta=3$) & Dual vs.\ DSRL & 59 / 71   & 0.335 & $-12.7 \pm 2.6$ steps \\
- & Square ($\beta=3$) & Dual vs.\ BC   & 89 / 64   & 0.052 & $-23.2 \pm 3.5$ steps \\
-\midrule
-\multirow{7}{*}{Robomimic (image)}
- & Can ($\beta=3$)      & Dual vs.\ DSRL & 42 / 37 & 0.653 & $-11.9 \pm 1.7$ steps \\
- & Can ($\beta=0.1$)    & Dual vs.\ DSRL & 56 / 35 & \textbf{0.035} & $-7.0 \pm 1.4$ steps \\
- & Can ($\beta=0.1$)    & Dual vs.\ BC   & 69 / 42 & \textbf{0.013} & $-16.8 \pm 1.7$ steps \\
- & Square ($\beta=3$)   & Dual vs.\ DSRL & 58 / 57 & 1.000 & $-21.9 \pm 4.3$ steps \\
- & Square ($\beta=0.1$) & Dual vs.\ DSRL & 68 / 50 & 0.117 & $-7.4 \pm 4.5$ steps \\
- & Lift ($\beta=0.1$)   & Dual vs.\ DSRL & 15 / 9  & 0.307 & $-4.9 \pm 0.5$ steps \\
- & Lift ($\beta=0.1$)   & Dual vs.\ BC   & 79 / 17 & $<0.001$ & $-26.9 \pm 1.3$ steps \\
-\midrule
-\multirow{3}{*}{PushT \& D4RL}
- & PointMaze U-Maze & Dual vs.\ DSRL & (all succeed) & --- & $+17.1 \pm 1.3$ return \\
- & PointMaze Medium & Dual vs.\ DSRL & 30 / 10 & \textbf{0.002} & $+41.2 \pm 15.4$ return \\
- & Adroit Pen       & Dual vs.\ DSRL & 14 / 21 & 0.311 & $+381 \pm 431$ return \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-Four core findings directly answer our title question:
-\begin{enumerate}
-  \item \textbf{Both DSRL and Dual RL reliably lift BC whenever BC succeeds on a non-trivial fraction of starts.} On Robomimic state tasks, DSRL improves over BC by $+6.2$ to $+11.5$ percentage points ($p<0.001$ on all three tasks) and Dual RL improves by $+4.2$ to $+12.7$ points ($p<0.001$ on Can/Lift, $p=0.052$ on Square). On image Lift ($\beta=0.1$), both lift success from $86.7\%$ to $96.0\%$ (DSRL) and $97.0\%$ (Dual, $p<0.001$). On PointMaze Medium, RL raises normalized score from $2.0$ (BC) to $65.6$ (DSRL) and $77.6$ (Dual). Conversely, where BC never succeeds (PushT, Adroit Door) or sits at a hard precision bottleneck (image Square, $36$--$40\%$), neither method improves success.
-  \item \textbf{Dual RL goes beyond DSRL most consistently in execution speed.} Across all 8 Robomimic state and image settings, Dual RL is the fastest method (Fig.~\ref{fig:main_results}b). On mutually solved state starts, Dual finishes $6.1 \pm 0.7$ (Can), $6.3 \pm 1.1$ (Lift), and $12.7 \pm 2.6$ (Square) steps faster than DSRL, and is faster in \emph{every} training seed ($2$--$15$ steps/seed). On image tasks, Dual finishes $4.9$--$21.9$ steps faster than DSRL and $26.9$ steps faster than BC on image Lift ($40$ vs.\ $65$ steps, a $38\%$ reduction).
-  \item \textbf{Dual RL matches or surpasses DSRL on success rate and return.} Dual RL is never statistically worse than DSRL on success rate in any setting ($p > 0.33$ whenever DSRL is numerically higher), while achieving statistically significant gains over DSRL on image Can at $\beta=0.1$ ($78.5\%$ vs.\ $75.0\%$, $56/35$ starts, $p=0.035$) and PointMaze Medium (score $77.6$ vs.\ $65.6$, success $70.0\%$ vs.\ $56.7\%$, $30/10$ starts, $p=0.002$), along with favorable gains on state Lift ($62.2\%$ vs.\ $57.7\%$, $p=0.072$), PointMaze U-Maze ($+17.1 \pm 1.3$ return), and Adroit Pen (score $43.2$ vs.\ $38.8$).
-  \item \textbf{Reshaping drives speedup; steering drives long-horizon mode selection.} Comparing ``Dual (corr.\ only)'' against full Dual in Table~\ref{tab:main_results} isolates each mechanism. On Robomimic, Dual's reshaped flow under unsteered prior noise retains almost the entire speedup (within $0.2$--$6.0$ steps of full Dual) and achieves strong success rates ($79.2\%$ on image Can $\beta=0.1$, $96.2\%$ on image Lift), proving speedup comes primarily from flow reshaping. On PointMaze, however, removing steering causes severe return drops ($178.8 \to 115.9$ on U-Maze; score $77.6 \to 8.1$ on Medium), showing steering is essential for long-horizon path choice and that combining both achieves the best overall performance.
-\end{enumerate}
-
-\subsection{Diagnostics: Image Noise Sensitivity and Failure Modes}
-\label{sec:diagnostics}
-
-\textbf{Why image policies stall at $\beta=3$ and require $\beta=0.1$.}
-On Robomimic image Can, applying the state-domain KL weight $\beta=3$ left DSRL virtually identical to BC ($74.3\%$ vs.\ $74.5\%$, $26/27$ discordant starts, $p=1.000$). Measuring per-dimension action spread over noise and policy action shifts across $2{,}939$ decisions (3 seeds) on image Can at $\beta=3$ reveals why (Table~\ref{tab:img_actions} and Fig.~\ref{fig:diagnostics}a).
+\subsection{Main Results}
+Table~\ref{tab:main_results} compares BC, DSRL, and Dual RL on all 9 tasks. Full results, including image tasks at $\beta = 3$, returns, and significance tests, are in Appendix~\ref{app:results}.
 
 \begin{table}[t]
+\centering
+\caption{Success Rate (\%) and Mean Steps per Successful Episode.}
+\label{tab:main_results}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{BC}} & \multicolumn{2}{c}{\textbf{DSRL}} & \multicolumn{2}{c}{\textbf{Dual RL (ours)}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Task} & Succ. & Steps & Succ. & Steps & Succ. & Steps \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Robomimic state} ($\beta = 3$)} \\
+Lift   & 49.5 & 57  & 57.7 & 51  & \textbf{62.2} & \textbf{44} \\
+Can    & 61.0 & 119 & \textbf{72.5} & 117 & 70.7 & \textbf{111} \\
+Square & 73.5 & 168 & \textbf{79.7} & 155 & 77.7 & \textbf{142} \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Robomimic image} ($\beta = 0.1$)} \\
+Lift   & 86.7 & 65  & 96.0 & 44  & \textbf{97.0} & \textbf{40} \\
+Can    & 74.0 & 164 & 75.0 & 156 & \textbf{78.5}$^*$ & \textbf{152} \\
+Square & \textbf{40.0} & 234 & 36.0 & 218 & 39.0 & \textbf{211} \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{D4RL} ($\beta = 0.03$)} \\
+PointMaze U-Maze & 100.0 & -- & 100.0 & -- & 100.0 & -- \\
+PointMaze Medium & 60.0  & -- & 56.7  & -- & \textbf{70.0}$^*$ & -- \\
+Adroit Pen       & 58.0  & -- & \textbf{64.0} & -- & 59.3 & -- \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Steps are reported on Robomimic, where episodes end at success. Bold: best per row. $^*$Significantly higher success than DSRL ($p < 0.05$).\par}
+\end{table}
+
+\textbf{RL improves BC on most Robomimic tasks.} DSRL and Dual RL raise success on all three state tasks and on image Lift, and Dual RL also on image Can; all of these gains are significant except Dual RL on state Square. No method improves on BC on image Square. On PointMaze Medium and Adroit Pen, where BC succeeds on part of the starts, neither method differs significantly from BC.
+
+\textbf{Dual RL is the fastest method on every Robomimic task.} It needs the fewest steps per success on all six Robomimic tasks, and it finishes 5 to 13 steps earlier than DSRL on the starts that both solve. It is also the fastest on the image tasks at $\beta = 3$ (Appendix~\ref{app:results}).
+
+\textbf{Dual RL matches DSRL's success and exceeds it on two tasks.} Its success rate is never significantly below DSRL's, and it is significantly higher on image Can and PointMaze Medium. On the remaining tasks the two methods are within 5 points of each other.
+
+\subsection{Why Image Policies Need a Smaller $\beta$}
+\label{sec:diagnostics}
+
+With the state-task weight $\beta = 3$, DSRL on image Can performs the same as BC. We observe that ReinFlow's image policies barely change their action when the noise changes. As Section~\ref{sec:steer_opt} predicts, the noise shift that steering can afford under $\beta = 3$ then leaves the action essentially unchanged (about $10^{-4}$ in normalized units, against about $0.02$ for Dual RL's residual; Appendix~\ref{app:results}). Dual RL's residual changes the action directly, so Dual RL still finishes faster than DSRL at $\beta = 3$. Lowering $\beta$ to $0.1$ lets steering move the noise further, which is why we use $\beta = 0.1$ on image tasks.
+
+\textbf{Where failures remain.} On image Can, about half of the remaining failures of every method are cans that are never grasped, and Dual RL's speedup comes from grasping earlier. On state Square, RL reduces grasp failures but not jams during peg insertion (Appendix~\ref{app:results}).
+
+\subsection{Ablations}
+\label{sec:ablations}
+Table~\ref{tab:ablations} compares Dual RL with the variants of Section~\ref{sec:variants}.
+
+\begin{table}[t]
+\centering
+\caption{Success Rate (\%) of the Ablations.}
+\label{tab:ablations}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Task} & \textbf{DSRL} & \textbf{Dual RL} & \textbf{Corr.\ only} & \textbf{Earlier Dual} & \textbf{Gated} \\
+\midrule
+State Lift       & 57.7 & \textbf{62.2} & 59.3 & 52.5 & -- \\
+State Can        & 72.5 & 70.7 & 72.0 & \textbf{76.5} & -- \\
+State Square     & \textbf{79.7} & 77.7 & 75.0 & 77.7 & -- \\
+Image Lift       & 96.0 & \textbf{97.0} & 96.2 & -- & -- \\
+Image Can        & 75.0 & 78.5 & \textbf{79.2} & -- & -- \\
+Image Square     & 36.0 & \textbf{39.0} & 35.0 & -- & -- \\
+PointMaze U-Maze & 100.0 & 100.0 & 100.0 & 100.0 & 100.0 \\
+PointMaze Medium & 56.7 & 70.0 & \textbf{82.7} & 50.0 & 56.0 \\
+Adroit Pen       & 64.0 & 59.3 & \textbf{74.0} & 65.3 & 60.0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Image tasks use $\beta = 0.1$. --: not run.\par}
+\end{table}
+
+\textbf{Correction candidates must come from the steering policy.} Earlier Dual, which trains the correction on prior noise, falls below DSRL on state Lift and PointMaze Medium, and Dual RL is significantly better than Earlier Dual on both (Fig.~\ref{fig:diagnostics}b in Appendix~\ref{app:results}). Earlier Dual is significantly better only on state Can.
+
+\textbf{The speedup comes from the correction.} Executing Dual RL's corrected flow with unsteered prior noise (correction only) keeps nearly all of Dual RL's speedup on Robomimic (Appendix~\ref{app:results}). Steering still adds success on state Lift and image Square, where full Dual RL is significantly better than the correction alone. On PointMaze Medium and Adroit Pen, however, the correction alone succeeds significantly more often than full Dual RL.
+
+\textbf{Gating rarely acts.} Gated opens its gate on fewer than $7\%$ of D4RL decisions, because the disagreement between the twin critics usually exceeds the small value difference between nearby actions. It is never significantly different from DSRL.
+
+% ============================================================================
+\section{Real-World Evaluation}
+\label{sec:real}
+
+% TODO: fill in the red placeholder (demonstrations, RL training).
+We evaluate BC, DSRL, and Dual RL on a real robot arm. The task is to pick up a red T-shaped block and place it on a bullseye target. \textcolor{red}{[How the BC flow was trained and how DSRL and Dual RL were trained on the robot.]} All policies run at 10 Hz, and each method is evaluated on three trials. Fig.~\ref{fig:real} shows the setup and Table~\ref{tab:real} the results.
+
+\begin{figure}[t]
+\centering
+\IfFileExists{figures/real_world.png}{%
+  \includegraphics[width=\columnwidth]{figures/real_world.png}%
+}{%
+  \fbox{\parbox[c][0.45\columnwidth][c]{0.95\columnwidth}{\centering\small Real-world image goes here\\(\texttt{figures/real\_world.png})}}%
+}
+\caption{Real-world task: the robot picks up the red T and places it on the bullseye.}
+\label{fig:real}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Real-World Results: Success and Completion Time (s).}
+\label{tab:real}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& & \multicolumn{4}{c}{\textbf{Completion time (s)}} \\
+\cmidrule(lr){3-6}
+\textbf{Method} & \textbf{Success} & Trial 1 & Trial 2 & Trial 3 & Mean \\
+\midrule
+BC      & 3/3 & 6.0 & 7.1 & 7.2 & 6.8 \\
+DSRL    & 3/3 & 6.0 & 7.1 & 6.8 & 6.6 \\
+Dual RL & 3/3 & 5.5 & 5.3 & 5.6 & \textbf{5.5} \\
+\bottomrule
+\multicolumn{6}{@{}l}{\scriptsize At 10 Hz, one second corresponds to 10 control steps.}
+\end{tabular}
+\end{table}
+
+All three methods complete the task in every trial, so on the robot, as in simulation, the methods differ mainly in speed. Dual RL is the fastest, about $19\%$ faster than BC and $18\%$ faster than DSRL on average, and each of its trials is faster than every BC and DSRL trial. DSRL is close to BC, which matches the simulation results, where Dual RL's clearest gain over DSRL is faster task completion. With three trials per method we do not test these differences for significance.
+
+% ============================================================================
+\section{Discussion: What Limits Going Even Further?}
+\label{sec:discussion}
+
+Our experiments answer \emph{``Can we go beyond DSRL?''} with a qualified \textbf{yes}: Dual RL consistently accelerates task execution across every Robomimic task and matches or beats DSRL on success rate, while keeping the BC flow untouched. Equally important, our study surfaces two fundamental bottlenecks that limit how much further any frozen-flow RL method can push:
+
+\textbf{1. BC support boundaries.} Frozen-flow adaptation amplifies existing competence; it does not solve hard exploration from scratch. When BC exhibits contact-rich precision jams (image Square), neither noise steering nor bounded velocity reshaping synthesizes the missing recovery behavior.
+
+\textbf{2. Within-state critic ranking and unified one-policy trade-offs.} Every action-reshaping or residual-correction mechanism relies on $\QA(s, a)$ accurately ranking nearby candidate actions within the same state. In follow-up diagnostics on D4RL critics, we observed that while twin TD critics reliably distinguish \emph{good states from bad states}, their within-state ranking across small action perturbations remains noisy. Per-state KL capping prevents catastrophic collapse onto critic outliers, and gated corrections expose this noise directly by rarely triggering on mazes. Likewise, exploratory follow-ups using a single unified objective, either direct backpropagation through the ODE (which exploited critic errors on Adroit Pen) or stochastic Euler--Maruyama chains trained with likelihood ratios, showed that a single shared KL penalty naturally concentrates optimization effort into the low-cost initial noise stage rather than velocity corrections. Improving within-state critic calibration and action-space credit assignment therefore represents the most promising path toward larger gains beyond DSRL.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We investigated whether reinforcement learning can go beyond latent-space noise steering (DSRL) on frozen flow-matching behavior-cloning policies. Our proposed method, \textbf{Dual RL}, couples DSRL steering with a bounded, zero-initialized residual velocity field trained via actor-aware, per-state KL-capped critic-weighted flow matching under a single shared action critic. Across 9 Robomimic state, Robomimic image, and D4RL settings, all evaluated on the same held-out start states, Dual RL completes Robomimic tasks consistently faster than DSRL while matching its success rate and significantly exceeding it on two tasks. Combined with our diagnostic findings on image-flow noise sensitivity, sparse reward scaling, candidate alignment, and critic-ranking limits, this work provides a principled, low-risk recipe for improving frozen flow-matching policies online.
+
+% ============================================================================
+\section*{Acknowledgment}
+The authors thank the CS 59300 course staff for feedback and computing resources on the Gilbreth cluster.
+
+% ============================================================================
+\clearpage
+\appendices
+% Pack appendix floats: allow several full-width tables per page.
+\setcounter{dbltopnumber}{4}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}\setcounter{totalnumber}{6}\renewcommand{\topfraction}{0.7}\renewcommand{\textfraction}{0.05}\renewcommand{\floatpagefraction}{0.8}
+
+\begin{figure}[!t]
+\centering
+\setlength{\tabcolsep}{1pt}
+\begin{tabular}{@{}ccc@{}}
+\includegraphics[width=0.32\columnwidth]{figures/task_pointmaze_umaze.png} &
+\includegraphics[width=0.32\columnwidth]{figures/task_pointmaze_medium.png} &
+\includegraphics[width=0.32\columnwidth]{figures/task_adroit_pen.png} \\
+\footnotesize PointMaze U-Maze & \footnotesize PointMaze Medium & \footnotesize Adroit Pen \\
+\end{tabular}
+\caption{D4RL tasks. PointMaze: move the ball (green) to the goal (red). Adroit Pen: rotate the pen in hand to match the target orientation (shown by the floating pen).}
+\label{fig:d4rl_tasks}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Hyperparameters Shared by DSRL and Dual RL.}
+\label{tab:hyper}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Robomimic}} & \\
+\cmidrule(lr){2-3}
+\textbf{Setting} & \textbf{State} & \textbf{Image} & \textbf{D4RL} \\
+\midrule
+MLP architecture (LayerNorm) & $3{\times}256$ & $3{\times}256$ & $2{\times}128$ \\
+Batch size & 256 & 256 & 128 \\
+Learning rate (Adam) & $3{\times}10^{-4}$ & $3{\times}10^{-4}$ & $3{\times}10^{-4}$ \\
+Target update $\tau_{\mathrm{ema}}$ & 0.005 & 0.005 & 0.005 \\
+Updates per decision $U$ & 5 & 5 & 1 \\
+BC warmup episodes & 50 & 50 & 20 \\
+Offline critic pre-train & 2k & 2k & 1k \\
+Offline joint pre-train & 2k & 2k & 1k \\
+Online steps & 20k / 40k & 20k / 40k & 20k \\
+Noise mean bound $\mu_{\max}$ & 2 & 2 & 2 \\
+Noise std range $[\sigma_{\min}, 1]$ & $[0.2, 1]$ & $[0.2, 1]$ & $[0.2, 1]$ \\
+KL weight $\beta$ & 3 & 0.1, 3 & 0.03 \\
+Residual bound $r$ & 0.5 & 0.5 & 0.5 \\
+Flow update interval $K$ & 5 & 5 & 5 \\
+Candidates $M$ & 32 & 32 & 32 \\
+States per flow update $S$ & 64 & 64 & 32 \\
+KL cap $c$ & 1 nat & 1 nat & 1 nat \\
+Cap ramp (updates) & 4k & 4k & 1k \\
+Training seeds & 0, 1, 2 & 0, 1, 2 & 0, 1, 2 \\
+Held-out starts per seed & 200 & 200 & 50 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Online steps: 40k on Square.\par}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Full D4RL Results (150 Episodes per Method).}
+\label{tab:full_d4rl}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \textbf{BC} & \textbf{DSRL} & \textbf{Dual RL} & \textbf{Corr.} & \textbf{Earlier} & \textbf{Gated} \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{PointMaze U-Maze}} \\
+Success (\%) & 100.0 & 100.0 & 100.0 & 100.0 & 100.0 & 100.0 \\
+Return & 105.3 & 161.8 & 178.8 & 115.9 & \textbf{179.6} & 159.3 \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{PointMaze Medium}} \\
+Success (\%) & 60.0 & 56.7 & 70.0 & \textbf{82.7} & 50.0 & 56.0 \\
+Score & 2.0 & 65.6 & \textbf{77.6} & 8.1 & 62.0 & 63.2 \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Adroit Pen}} \\
+Success (\%) & 58.0 & 64.0 & 59.3 & \textbf{74.0} & 65.3 & 60.0 \\
+Score & 36.1 & 38.8 & \textbf{43.2} & 40.5 & 40.7 & 39.7 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Corr.: Dual RL correction only. Earlier: Earlier Dual. Score: D4RL normalized score. Bold: best per row.\par}
+\end{table}
+
+\begin{table}[!t]
 \centering
 \caption{Image Can ($\beta=3$) Action-Sensitivity Diagnostic Across $2{,}939$ Decisions (Mean $|\Delta a|$ in Normalized $[-1,1]$ Units).}
 \label{tab:img_actions}
 \setlength{\tabcolsep}{3.5pt}
 \footnotesize
-\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Quantity} & \textbf{Pos.\ ($dx,dy,dz$)} & \textbf{Rot.\ ($r_{x,y,z}$)} & \textbf{Grip.} & \textbf{Pred.\ $\Delta Q$} \\
@@ -425,152 +592,207 @@ On Robomimic image Can, applying the state-domain KL weight $\beta=3$ left DSRL 
 BC spread over $z$ & $0.028$--$0.032$ & $0.005$--$0.007$ & $0.0228$ & --- \\
 DSRL vs.\ BC       & $0.0001$ & $0.0000$ & $0.0002$ & $+0.0015$ \\
 Dual steer vs.\ BC & $0.0001$ & $0.0000$ & $0.0001$ & $+0.0006$ \\
-Dual full vs.\ BC  & $0.018$--$0.024$ & $0.004$--$0.004$ & $0.0129$ & $+0.0404$ \\
+Dual full vs.\ BC  & $0.018$--$0.024$ & $0.004$ & $0.0129$ & $+0.0404$ \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
 \end{table}
 
-\begin{figure*}[t]
+
+\begin{table*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_diagnostics.pdf}
-\caption{Diagnostic analyses. (a) Mean per-dimension action displacement on Image Can ($\beta=3$): ReinFlow's BC policy has narrow noise spread ($\le 0.032$), causing $\beta=3$ to pin DSRL at $\Delta a \approx 0.0001$, whereas Dual's residual field continues to shift actions ($\sim 0.02$) and cut $11.9$ steps. (b) Candidate-source ablation comparing actor-aware Dual ($z_j \sim \piw$) vs.\ prior-noise Earlier Dual ($z_j \sim \N(0,I)$) and DSRL; stars denote Dual vs.\ Earlier Dual sign-test significance ($^{**}p<0.01$, $^{***}p<0.001$).}
-\label{fig:diagnostics}
-\end{figure*}
-
-The ReinFlow image BC policy has tiny action dispersion across noises ($0.028$--$0.032$ translation, $0.005$--$0.007$ rotation). Under $\beta=3$, shifting $z$ cannot overcome the KL penalty: DSRL's noise moves by only $|\Delta z| = 0.0025$ (vs.\ prior mean $|z|=0.80$), altering actions by $0.0001$ ($+0.0015$ predicted $\Delta Q$). Dual's residual field bypasses this bottleneck even at $\beta=3$, shifting actions by $0.018$--$0.024$ ($+0.0404$ predicted $\Delta Q$) and cutting $11.9$ steps off DSRL. Lowering $\beta$ to $0.1$ unlocks steering: on image Can, Dual then beats both BC ($78.5\%$ vs.\ $74.0\%$, $p=0.013$, $-16.8$ steps) and DSRL ($p=0.035$, $-7.0$ steps), and on image Lift both methods gain $+9.3$ to $+10.3$ points over BC.
-
-\textbf{Phase-level failure breakdown.}
-Inspecting 50 held-out episodes of seed-0 image Can ($\beta=3$) shows roughly half of all remaining failures are ungrasped cans (BC: 7/13 failures; DSRL: 8/13; Dual: 8/13), with the rest split across post-lift timeouts (4) and drops (1--2). Dual's speedup comes from grasping earlier: first lift occurs at step $108$ (Dual full) and $110$ (correction only) versus step $117$ for BC ($7$--$9$ steps earlier). A parallel breakdown on state Square (under the earlier reward) showed the same pattern: RL reduced ``never grasped'' failures from $12.0\%$ (BC) to $8.1\%$ (DSRL) and $9.4\%$ (Dual), whereas peg-insertion jams ($6.0\%$--$8.9\%$, nut stuck ${\sim}11\text{ cm}$ above the peg) remained unresolved.
-
-\subsection{Ablations: Candidate Alignment and Gated Residuals}
-\label{sec:ablations}
-
-\begin{table}[t]
-\centering
-\caption{Ablation of Candidate Noise Distribution (Earlier Dual) and Critic-Gated Action Correction (Gated). Paired $p$-Values Compare Dual vs.\ Earlier Dual.}
-\label{tab:ablations}
-\setlength{\tabcolsep}{3.2pt}
+\caption{Full Per-Domain Configuration.}
+\label{tab:config}
 \footnotesize
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lcccc@{}}
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lllcllcccc@{}}
 \toprule
-\textbf{Task} & \textbf{DSRL} & \textbf{Earlier Dual} & \textbf{Dual (ours)} & \textbf{Gated} \\
+\textbf{Domain} & \textbf{Tasks} & \textbf{Frozen BC architecture} & $H$ & \textbf{Solver} & \textbf{Reward} & $\gamma$ & \textbf{Horizon} & \textbf{RL steps} & $\beta$ \\
 \midrule
-State Can ($\beta=3$)    & 0.725 & \textbf{0.765} & 0.707 ($p{=}.005^\dagger$) & --- \\
-State Lift ($\beta=3$)   & 0.577 & 0.525 & \textbf{0.622} ($p{<}.001$) & --- \\
-State Square ($\beta=3$) & \textbf{0.797} & 0.777 & 0.777 ($p{=}1.00$) & --- \\
-\midrule
-PushT (return)           & 31.8 & 28.7 & 30.5 & \textbf{36.7} \\
-Maze U-Maze (ret.)       & 161.8 & \textbf{179.6} & 178.8 & 159.3 \\
-Maze Med.\ (score)       & 65.6 (.567) & 62.0 (.500) & \textbf{77.6 (.700)} ($p{<}.001$) & 63.2 (.560) \\
-Adroit Pen (score)       & 38.8 (.640) & 40.7 (.653) & \textbf{43.2} (.593) & 39.7 (.600) \\
-Adroit Door (score)      & 0.1 (.000) & 0.2 (.000) & 0.2 (.000) & 0.1 (.000) \\
-\bottomrule
-\end{tabular}%
-}
-\vspace{2pt}
-{\scriptsize $^\dagger$Earlier Dual beats Dual on State Can (93 vs.\ 58 starts); Dual decisively beats Earlier Dual on State Lift (121 vs.\ 63) and PointMaze Medium (31 vs.\ 1).}
-\end{table}
-
-\textbf{Actor-aware vs.\ prior-noise candidates.}
-Table~\ref{tab:ablations} and Fig.~\ref{fig:diagnostics}b show why candidate alignment matters. Prior-noise reshaping (\textbf{Earlier Dual}, $z_j \sim \N(0, I)$) interferes with steering on state Lift (dropping below DSRL to $52.5\%$, $p=0.028$) and PointMaze Medium ($50.0\%$ success, score $62.0$). Actor-aware Dual ($z_j \sim \piw$) achieves large, highly significant gains over Earlier Dual on state Lift ($62.2\%$ vs.\ $52.5\%$, $121/63$, $p<0.001$) and PointMaze Medium ($70.0\%$ vs.\ $50.0\%$, $31/1$, $p<0.001$), ties on Square ($82/82$, $p=1.000$, while finishing $6.3 \pm 2.7$ steps faster), and trades off only on state Can ($70.7\%$ vs.\ $76.5\%$, $p=0.005$).
-
-\textbf{Critic-gated action correction.}
-On the five light tasks, the conservative \textbf{Gated} baseline opened its gate on only $0.6\%$--$11\%$ of D4RL decisions ($25\%$--$30\%$ on PushT), because critic disagreement typically exceeded the small $Q$-value difference between nearby actions. Consequently, Gated matched DSRL across all five tasks with zero significant differences (Table~\ref{tab:ablations}).
-
-% ============================================================================
-\section{Discussion: What Limits Going Even Further?}
-\label{sec:discussion}
-
-Our experiments answer \emph{``Can we go beyond DSRL?''} with a qualified \textbf{yes}: Dual RL consistently accelerates task execution across every Robomimic task and matches or beats DSRL on success rate and return, while keeping the BC flow untouched. Equally important, our study surfaces two fundamental bottlenecks that limit how much further any frozen-flow RL method can push:
-
-\textbf{1. BC support boundaries.} Frozen-flow adaptation amplifies existing competence; it does not solve hard exploration from scratch. Whenever BC fails completely (PushT, Adroit Door) or exhibits contact-rich precision jams (image Square), neither noise steering nor bounded velocity reshaping synthesizes the missing recovery behavior.
-
-\textbf{2. Within-state critic ranking and unified one-policy trade-offs.} Every action-reshaping or residual-correction mechanism relies on $\QA(s, a)$ accurately ranking nearby candidate actions within the same state. In follow-up diagnostics on D4RL critics, we observed that while twin TD critics reliably distinguish \emph{good states from bad states}, their within-state ranking across small action perturbations remains noisy. Per-state KL capping prevents catastrophic collapse onto critic outliers, and gated corrections expose this noise directly by rarely triggering on mazes. Likewise, exploratory follow-ups using a single unified objective---both direct backpropagation through the ODE (which exploited critic errors on Adroit Pen) and stochastic Euler--Maruyama chains trained with likelihood ratios---showed that a single shared KL penalty naturally concentrates optimization effort into the low-cost initial noise stage rather than velocity corrections. Improving within-state critic calibration and action-space credit assignment therefore represents the most promising path toward larger gains beyond DSRL.
-
-% ============================================================================
-\section{Conclusion}
-\label{sec:conclusion}
-
-We investigated whether reinforcement learning can go beyond latent-space noise steering (DSRL) on frozen flow-matching behavior-cloning policies. Our proposed method, \textbf{Dual RL}, couples DSRL steering with a bounded, zero-initialized residual velocity field trained via actor-aware, per-state KL-capped critic-weighted flow matching under a single shared action critic. Across 11 Robomimic state, Robomimic image, PushT, and D4RL settings under strictly paired evaluation, Dual RL delivers consistent execution speedups ($6$--$13$ fewer steps than DSRL on state manipulation and $5$--$22$ fewer on image manipulation) while matching or significantly outperforming DSRL in success rate and return. Combined with our diagnostic findings on image-flow noise sensitivity, sparse reward scaling, candidate alignment, and critic-ranking limits, this work provides a principled, low-risk recipe for improving frozen flow-matching policies online.
-
-% ============================================================================
-\section*{Acknowledgment}
-The authors thank the CS 59300 course staff for feedback and computing resources on the Gilbreth cluster.
-
-% ============================================================================
-\appendices
-\section{Hyperparameters and Per-Seed Breakdown}
-\label{app:hyper}
-
-Table~\ref{tab:hyper} lists all shared hyperparameters across domains, and Table~\ref{tab:perseed} reports per-seed held-out successes across seeds $0, 1, 2$.
-
-\begin{table}[ht]
-\centering
-\caption{Hyperparameters Shared Across DSRL and Dual RL.}
-\label{tab:hyper}
-\setlength{\tabcolsep}{3.5pt}
-\footnotesize
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lccc@{}}
-\toprule
-\textbf{Setting} & \textbf{Robomimic State} & \textbf{Robomimic Image} & \textbf{PushT / D4RL} \\
-\midrule
-MLP architecture (LN) & $3{\times}256$ & $3{\times}256$ & $2{\times}128$ \\
-Batch size & 256 & 256 & 128 \\
-Learning rate (Adam) & $3{\times}10^{-4}$ & $3{\times}10^{-4}$ & $3{\times}10^{-4}$ \\
-Target update $\tau_{\mathrm{ema}}$ & $0.005$ & $0.005$ & $0.005$ \\
-Updates per decision $U$ & 5 & 5 & 1 \\
-BC warmup episodes & 50 & 50 & 20 \\
-Offline pre-train (crit.\ + joint) & $2\text{k} + 2\text{k}$ & $2\text{k} + 2\text{k}$ & $1\text{k} + 1\text{k}$ \\
-Online steps & 20k (40k Sq.) & 20k (40k Sq.) & 20k \\
-Noise policy $\mu_\omega, \sigma_\omega$ & $\pm 2$, $[0.2, 1]$ & $\pm 2$, $[0.2, 1]$ & $\pm 2$, $[0.2, 1]$ \\
-KL weight $\beta$ & 3 & 3 or 0.1 & 0.03 \\
-Residual bound $r$ & 0.5 & 0.5 & 0.5 \\
-Flow update interval $K$ & 5 & 5 & 5 \\
-Candidates $M \times$ states $S$ & $32 \times 64$ & $32 \times 64$ & $32 \times 32$ \\
-KL cap $c$ (ramp updates) & 1 nat (4k) & 1 nat (4k) & 1 nat (1k) \\
-Training seeds & 3 (0, 1, 2) & 3 (0, 1, 2) & 3 (0, 1, 2) \\
-Held-out starts / seed & 200 & 200 & 50 \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\begin{table*}[ht]
-\centering
-\caption{Per-Seed Held-Out Successes (Seeds $0 / 1 / 2$, Out of 200 Episodes/Seed on Robomimic and 50/Seed on Light Tasks).}
-\label{tab:perseed}
-\setlength{\tabcolsep}{6pt}
-\footnotesize
-\begin{tabular}{@{}llcccc@{}}
-\toprule
-\textbf{Domain} & \textbf{Task ($\beta$)} & \textbf{BC} & \textbf{DSRL} & \textbf{Dual (ours)} & \textbf{Dual (corr.\ only)} \\
-\midrule
-\multirow{3}{*}{Robomimic (state)}
- & Can ($\beta=3$)    & 122 / 122 / 122 & 138 / 147 / 150 & 140 / 137 / 147 & 139 / 139 / 154 \\
- & Lift ($\beta=3$)   & 99 / 99 / 99    & 128 / 105 / 113 & 108 / 159 / 106 & 104 / 152 / 100 \\
- & Square ($\beta=3$) & 147 / 147 / 147 & 161 / 157 / 160 & 159 / 158 / 149 & 153 / 144 / 153 \\
-\midrule
-\multirow{5}{*}{Robomimic (image)}
- & Can ($\beta=3$)      & 149 / 148 / 150 & 150 / 148 / 148 & 152 / 147 / 152 & 153 / 153 / 155 \\
- & Can ($\beta=0.1$)    & 148 / 148 / 148 & 154 / 148 / 148 & 153 / 162 / 156 & 153 / 168 / 154 \\
- & Square ($\beta=3$)   & 72 / 72 / 72    & 69 / 74 / 69    & 70 / 74 / 69    & 65 / 73 / 66 \\
- & Square ($\beta=0.1$) & 80 / 80 / 80    & 72 / 74 / 70    & 76 / 82 / 76    & 73 / 73 / 64 \\
- & Lift ($\beta=0.1$)   & 175 / 173 / 172 & 192 / 192 / 192 & 192 / 195 / 195 & 191 / 193 / 193 \\
-\midrule
-\multirow{5}{*}{PushT \& D4RL}
- & PushT            & 0 / 0 / 0    & 0 / 0 / 0    & 0 / 0 / 0    & 0 / 0 / 0 \\
- & PointMaze U-Maze & 50 / 50 / 50 & 50 / 50 / 50 & 50 / 50 / 50 & 50 / 50 / 50 \\
- & PointMaze Medium & 30 / 30 / 30 & 28 / 24 / 33 & 31 / 50 / 24 & 41 / 41 / 42 \\
- & Adroit Pen       & 29 / 29 / 29 & 35 / 35 / 26 & 31 / 30 / 28 & 35 / 37 / 39 \\
- & Adroit Door      & 0 / 0 / 0    & 0 / 0 / 0    & 0 / 0 / 0    & 0 / 0 / 0 \\
+Robomimic state & Lift, Can & $2{\times}128$ MLP + cat.\ gripper & 1 & 16 RK4 & $+40$ at success & 0.997 & 300 & 20k & 3 \\
+Robomimic state & Square & $4{\times}512$ EMA MLP + cat.\ gripper & 4 & 16 RK4 & $+40$ at success & 0.997 & 500 & 40k & 3 \\
+Robomimic image & Lift, Can, Square & ViT + 9-D proprio.\ + $3{\times}512$ MLP & 4 & 8 Euler & $+40$ at success & 0.997 & 300--400 & 20k--40k & 0.1, 3 \\
+D4RL & PointMaze U-Maze, Medium & $3{\times}256$ MLP & 1 & 8 steps & $+1$/step at goal & 0.99 & 300, 600 & 20k & 0.03 \\
+D4RL & Adroit Pen & $3{\times}256$ MLP & 1 & 8 steps & Scaled dense & 0.99 & 200 & 20k & 0.03 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
+\begin{table*}[!t]
+\centering
+\caption{Per-Seed Held-Out Successes (Seeds 0 / 1 / 2; Out of 200 Episodes per Seed on Robomimic and 50 on D4RL).}
+\label{tab:perseed}
+\footnotesize
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Task} & \textbf{BC} & \textbf{DSRL} & \textbf{Dual RL} & \textbf{Corr.\ only} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Robomimic state} ($\beta = 3$)} \\
+Lift & 99 / 99 / 99 & 128 / 105 / 113 & 108 / 159 / 106 & 104 / 152 / 100 \\
+Can & 122 / 122 / 122 & 138 / 147 / 150 & 140 / 137 / 147 & 139 / 139 / 154 \\
+Square & 147 / 147 / 147 & 161 / 157 / 160 & 159 / 158 / 149 & 153 / 144 / 153 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Robomimic image}} \\
+Lift ($\beta{=}0.1$) & 175 / 173 / 172 & 192 / 192 / 192 & 192 / 195 / 195 & 191 / 193 / 193 \\
+Can ($\beta{=}3$) & 149 / 148 / 150 & 150 / 148 / 148 & 152 / 147 / 152 & 153 / 153 / 155 \\
+Can ($\beta{=}0.1$) & 148 / 148 / 148 & 154 / 148 / 148 & 153 / 162 / 156 & 153 / 168 / 154 \\
+Square ($\beta{=}3$) & 72 / 72 / 72 & 69 / 74 / 69 & 70 / 74 / 69 & 65 / 73 / 66 \\
+Square ($\beta{=}0.1$) & 80 / 80 / 80 & 72 / 74 / 70 & 76 / 82 / 76 & 73 / 73 / 64 \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{D4RL} ($\beta = 0.03$)} \\
+PointMaze U-Maze & 50 / 50 / 50 & 50 / 50 / 50 & 50 / 50 / 50 & 50 / 50 / 50 \\
+PointMaze Medium & 30 / 30 / 30 & 28 / 24 / 33 & 31 / 50 / 24 & 41 / 41 / 42 \\
+Adroit Pen & 29 / 29 / 29 & 35 / 35 / 26 & 31 / 30 / 28 & 35 / 37 / 39 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Full Robomimic Results: Success Rate (\%) and Mean Steps per Successful Episode (600 Episodes per Method).}
+\label{tab:full_robomimic}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{Success rate (\%)}} & & \multicolumn{5}{c}{\textbf{Steps per success}} \\
+\cmidrule(lr){2-6} \cmidrule(lr){8-12}
+\textbf{Task} & BC & DSRL & Dual RL & Corr.\ only & Earlier Dual & & BC & DSRL & Dual RL & Corr.\ only & Earlier Dual \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic state} ($\beta = 3$)} \\
+Lift & 49.5 & 57.7 & \textbf{62.2} & 59.3 & 52.5 & & 57 & 51 & 44 & 44 & \textbf{43} \\
+Can & 61.0 & 72.5 & 70.7 & 72.0 & \textbf{76.5} & & 119 & 117 & 111 & 112 & \textbf{110} \\
+Square & 73.5 & \textbf{79.7} & 77.7 & 75.0 & 77.7 & & 168 & 155 & \textbf{142} & 148 & 146 \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic image}} \\
+Lift ($\beta{=}0.1$) & 86.7 & 96.0 & \textbf{97.0} & 96.2 & -- & & 65 & 44 & \textbf{40} & 41 & -- \\
+Can ($\beta{=}3$) & 74.5 & 74.3 & 75.2 & \textbf{76.8} & -- & & 164 & 165 & \textbf{157} & \textbf{157} & -- \\
+Can ($\beta{=}0.1$) & 74.0 & 75.0 & 78.5 & \textbf{79.2} & -- & & 164 & 156 & \textbf{152} & 156 & -- \\
+Square ($\beta{=}3$) & \textbf{36.0} & 35.3 & 35.5 & 34.0 & -- & & 225 & 229 & 208 & \textbf{205} & -- \\
+Square ($\beta{=}0.1$) & \textbf{40.0} & 36.0 & 39.0 & 35.0 & -- & & 234 & 218 & 211 & \textbf{210} & -- \\
+\bottomrule
+\multicolumn{12}{@{}l}{\scriptsize Bold: best per row. --: not run.}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Start-by-Start Comparisons of Dual RL, DSRL, and BC.}
+\label{tab:paired}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{\textbf{Dual RL vs.\ DSRL}} & \multicolumn{4}{c}{\textbf{Dual RL vs.\ BC}} & \multicolumn{3}{c}{\textbf{DSRL vs.\ BC}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-12}
+\textbf{Task} & Only Dual & Only DSRL & $p$ & $\Delta$ & Only Dual & Only BC & $p$ & $\Delta$ & Only DSRL & Only BC & $p$ \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic state} ($\beta = 3$), $\Delta$ in steps} \\
+Lift & 118 & 91 & 0.072 & $-6.3 \pm 1.1$ & 143 & 67 & \textbf{$<$0.001} & $-12.7 \pm 2.5$ & 71 & 22 & \textbf{$<$0.001} \\
+Can & 70 & 81 & 0.416 & $-6.1 \pm 0.7$ & 124 & 66 & \textbf{$<$0.001} & $-6.9 \pm 0.8$ & 89 & 20 & \textbf{$<$0.001} \\
+Square & 59 & 71 & 0.335 & $-12.7 \pm 2.6$ & 89 & 64 & 0.052 & $-23.2 \pm 3.5$ & 72 & 35 & \textbf{$<$0.001} \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic image}, $\Delta$ in steps} \\
+Lift ($\beta{=}0.1$) & 15 & 9 & 0.307 & $-4.9 \pm 0.5$ & 79 & 17 & \textbf{$<$0.001} & $-26.9 \pm 1.3$ & 77 & 21 & \textbf{$<$0.001} \\
+Can ($\beta{=}3$) & 42 & 37 & 0.653 & $-11.9 \pm 1.7$ & 44 & 40 & 0.744 & $-9.8 \pm 1.6$ & 26 & 27 & 1.000 \\
+Can ($\beta{=}0.1$) & 56 & 35 & \textbf{0.035} & $-7.0 \pm 1.4$ & 69 & 42 & \textbf{0.013} & $-16.8 \pm 1.7$ & 45 & 39 & 0.586 \\
+Square ($\beta{=}3$) & 58 & 57 & 1.000 & $-21.9 \pm 4.3$ & 57 & 60 & 0.853 & $-18.8 \pm 4.1$ & 44 & 48 & 0.755 \\
+Square ($\beta{=}0.1$) & 68 & 50 & 0.117 & $-7.4 \pm 4.5$ & 59 & 65 & 0.654 & $-28.7 \pm 4.8$ & 46 & 70 & \textbf{0.032} \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{D4RL} ($\beta = 0.03$), $\Delta$ in return} \\
+PointMaze U-Maze & 0 & 0 & -- & $+17.0 \pm 1.3$ & 0 & 0 & -- & $+73.5 \pm 3.1$ & 0 & 0 & -- \\
+PointMaze Medium & 30 & 10 & \textbf{0.002} & $+41.2 \pm 15.4$ & 44 & 29 & 0.101 & $+260 \pm 17$ & 35 & 40 & 0.644 \\
+Adroit Pen & 14 & 21 & 0.311 & $+381 \pm 431$ & 24 & 22 & 0.883 & $+616 \pm 451$ & 30 & 21 & 0.262 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Only A / Only B: held-out starts solved by only one of the two methods. $p$: two-sided sign test on these counts (bold: $p < 0.05$). $\Delta$: mean difference, first minus second ($\pm$ SE), in steps to success on starts both methods solve (Robomimic) or in return (D4RL).\par}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Start-by-Start Comparisons for the Ablations.}
+\label{tab:abl_tests}
+\footnotesize
+\setlength{\tabcolsep}{3.3pt}
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{\textbf{Corr.\ only vs.\ Dual RL}} & \multicolumn{4}{c}{\textbf{Dual RL vs.\ Earlier Dual}} & \multicolumn{3}{c}{\textbf{Gated vs.\ DSRL}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-12}
+\textbf{Task} & Only Corr. & Only Dual & $p$ & $\Delta$ & Only Dual & Only Earlier & $p$ & $\Delta$ & Only Gated & Only DSRL & $p$ \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic state} ($\beta = 3$), $\Delta$ in steps} \\
+Lift & 17 & 34 & \textbf{0.024} & $+1.3 \pm 0.7$ & 121 & 63 & \textbf{$<$0.001} & $+2.2 \pm 1.1$ & -- & -- & -- \\
+Can & 18 & 10 & 0.185 & $+0.2 \pm 0.2$ & 58 & 93 & \textbf{0.005} & $+1.2 \pm 0.8$ & -- & -- & -- \\
+Square & 44 & 60 & 0.141 & $+6.0 \pm 2.3$ & 82 & 82 & 1.000 & $-6.3 \pm 2.7$ & -- & -- & -- \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{Robomimic image}, $\Delta$ in steps} \\
+Lift ($\beta{=}0.1$) & 2 & 7 & 0.180 & $+1.4 \pm 0.4$ & -- & -- & -- & -- & -- & -- & -- \\
+Can ($\beta{=}3$) & 25 & 15 & 0.154 & $-0.5 \pm 1.0$ & -- & -- & -- & -- & -- & -- & -- \\
+Can ($\beta{=}0.1$) & 35 & 31 & 0.712 & $+4.9 \pm 1.1$ & -- & -- & -- & -- & -- & -- & -- \\
+Square ($\beta{=}3$) & 37 & 46 & 0.380 & $-0.8 \pm 2.7$ & -- & -- & -- & -- & -- & -- & -- \\
+Square ($\beta{=}0.1$) & 32 & 56 & \textbf{0.014} & $+3.2 \pm 3.2$ & -- & -- & -- & -- & -- & -- & -- \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{D4RL} ($\beta = 0.03$), $\Delta$ in return} \\
+PointMaze U-Maze & 0 & 0 & -- & $-62.9 \pm 3.0$ & 0 & 0 & -- & $-0.8 \pm 1.0$ & 0 & 0 & -- \\
+PointMaze Medium & 36 & 17 & \textbf{0.013} & $-239 \pm 17$ & 31 & 1 & \textbf{$<$0.001} & $+53.4 \pm 14.2$ & 9 & 10 & 1.000 \\
+Adroit Pen & 26 & 4 & \textbf{$<$0.001} & $-237 \pm 444$ & 9 & 18 & 0.122 & $+220 \pm 374$ & 13 & 19 & 0.377 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\scriptsize\raggedright Same format as Table~\ref{tab:paired}. Corr.\ only: Dual RL correction only. --: not run.\par}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_main_results.pdf}
+\caption{(a) Held-out success rates on Robomimic state ($\beta=3$), Robomimic image ($\beta=0.1$), and PointMaze Medium; stars mark significantly higher success for Dual RL than for DSRL (sign test, $^*p<0.05$, $^{**}p<0.01$). (b) Difference in steps to success on the starts that both methods solve ($\pm 1$ SE); negative values mean Dual RL is faster.}
+\label{fig:main_results}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_diagnostics.pdf}
+\caption{(a) Measured action change per dimension on image Can ($\beta=3$), averaged over $2{,}939$ decisions: the spread of BC actions across noises, and the mean shift from BC produced by DSRL ($\approx 0.0001$, too small to see) and by Dual RL. (b) Success rates when the correction is trained on candidates from the steering policy (Dual RL) or from the prior (Earlier Dual); stars mark significant differences between the two (sign test, $^{**}p<0.01$, $^{***}p<0.001$).}
+\label{fig:diagnostics}
+\end{figure*}
+
+\section{Implementation Details}
+\label{app:impl}
+
+\textbf{Learner inputs.} All RL networks observe the BC policy's normalized observation concatenated with the fraction of the episode remaining. On Robomimic image tasks the observation is the frozen BC policy's 137-D visual-proprioceptive embedding.
+
+\textbf{Action parameterization.} On Robomimic state tasks and the D4RL tasks, demonstrated actions $a$ are mapped to pre-tanh coordinates $y = \operatorname{atanh}\big(a(1 - 10^{-3})\big)$, the flow is trained on $y$, and the executed action is $\tanh(x(1))$, where $x(1)$ is the ODE endpoint in~\eqref{eq:flow_ode}. On Robomimic state tasks the flow produces only the 6-D continuous arm command. The discrete gripper command $\in \{-1, 0, 1\}$ is sampled from a frozen categorical head and marginalized by 8 Monte Carlo draws whenever a critic scores an action. On Robomimic image tasks the gripper is the 7th continuous coordinate of $H = 4$ action chunks. These chunks are decoded with 8 Euler steps, each clipped to $[-1, 1]$. We use 8 steps rather than ReinFlow's 1-step decoding because with a single step the action barely depends on the noise. The per-step clipping makes this decoder non-invertible, so~\eqref{eq:kl_dpi} holds there only as an inequality.
+
+\textbf{Reward scaling.} During learning, the Adroit Pen reward is multiplied by $0.0227$; all reported metrics use the raw reward.
+
+\textbf{Noise policy and noise critic.} The noise mean is $\mu_\omega(s) = 2\tanh(\cdot)$, so $\mu_{\max} = 2$, and the standard deviation lies in $[0.2, 1]$, so $\sigma_{\min} = 0.2$. The noise critic is distilled on noise drawn half from $\N(0, I)$ and half from $\piw(\cdot \mid s)$.
+
+\section{Configuration, Hyperparameters, and Per-Seed Results}
+\label{app:hyper}
+
+Table~\ref{tab:config} lists the per-domain configuration, Table~\ref{tab:hyper} the shared hyperparameters, and Table~\ref{tab:perseed} the per-seed held-out successes for seeds $0, 1, 2$.
+
+\section{Full Results and Statistical Tests}
+\label{app:results}
+
+\textbf{Start-by-start comparison.} All methods are evaluated on the same held-out start states with the same per-episode noise, so two methods can be compared start by start. For each pair of methods we count the starts solved by only the first and by only the second method. If the two methods were equally good, each of these starts would be equally likely to fall on either side, and we test this with a two-sided exact binomial (sign) test. Image Square BC scores $0.360$ on A30 GPUs ($\beta=3$ runs) and $0.400$ on A100 GPUs ($\beta=0.1$ runs); every comparison is made within a single run.
+
+Tables~\ref{tab:full_robomimic} and~\ref{tab:full_d4rl} list all methods and settings, including the image tasks at $\beta = 3$ and the returns and normalized scores of the D4RL tasks. Tables~\ref{tab:paired} and~\ref{tab:abl_tests} give the start-by-start comparisons, and Fig.~\ref{fig:main_results} plots success rates and the steps saved on starts that both methods solve.
+
+\textbf{Image action sensitivity.} With the state-task weight $\beta=3$, DSRL on image Can performs like BC ($74.3\%$ vs.\ $74.5\%$, $26/27$ starts solved by only one of the two, $p=1.000$). Table~\ref{tab:img_actions} and Fig.~\ref{fig:diagnostics}a measure per-dimension action spread over noise and the action shifts of each policy across $2{,}939$ decisions (3 seeds). The ReinFlow image BC policy has tiny action dispersion across noises ($0.028$--$0.032$ translation, $0.005$--$0.007$ rotation). Under $\beta=3$, shifting $z$ cannot overcome the KL penalty: DSRL's noise moves by only $|\Delta z| = 0.0025$ (vs.\ prior mean $|z|=0.80$), altering actions by $0.0001$ ($+0.0015$ predicted $\Delta Q$). Dual's residual field bypasses this bottleneck even at $\beta=3$, shifting actions by $0.018$--$0.024$ ($+0.0404$ predicted $\Delta Q$) and cutting $11.9$ steps off DSRL. Lowering $\beta$ to $0.1$ unlocks steering: on image Can, Dual then beats both BC ($78.5\%$ vs.\ $74.0\%$, $p=0.013$, $-16.8$ steps) and DSRL ($p=0.035$, $-7.0$ steps), and on image Lift both methods gain $+9.3$ to $+10.3$ points over BC.
+
+\textbf{Failure analysis.}
+Inspecting 50 held-out episodes of seed-0 image Can ($\beta=3$) shows roughly half of all remaining failures are ungrasped cans (BC: 7/13 failures; DSRL: 8/13; Dual: 8/13), with the rest split across post-lift timeouts (4) and drops (1--2). Dual's speedup comes from grasping earlier: first lift occurs at step $108$ (Dual full) and $110$ (correction only) versus step $117$ for BC ($7$--$9$ steps earlier). A parallel breakdown on state Square (under the earlier reward) showed the same pattern: RL reduced ``never grasped'' failures from $12.0\%$ (BC) to $8.1\%$ (DSRL) and $9.4\%$ (Dual), whereas peg-insertion jams ($6.0\%$--$8.9\%$, nut stuck ${\sim}11\text{ cm}$ above the peg) remained unresolved.
+
+\section{D4RL Tasks}
+\label{app:d4rl_tasks}
+Fig.~\ref{fig:d4rl_tasks} shows the D4RL tasks with rendered rollouts.
+
 % ============================================================================
+\clearpage
 \begin{thebibliography}{00}
 
 \bibitem{chi2023diffusion}
