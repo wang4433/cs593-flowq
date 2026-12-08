@@ -436,16 +436,11 @@ Adroit Pen       & 64.0 & 59.3 & \textbf{74.0} & 65.3 & 60.0 \\
 \section{Real-World Evaluation}
 \label{sec:real}
 
-% TODO: fill in the red placeholder (demonstrations, RL training).
-We evaluate BC, DSRL, and Dual RL on a real robot arm. The task is to pick up a red T-shaped block and place it on a bullseye target. \textcolor{red}{[How the BC flow was trained and how DSRL and Dual RL were trained on the robot.]} All policies run at 10 Hz, and each method is evaluated on three trials. Fig.~\ref{fig:real} shows the setup and Table~\ref{tab:real} the results.
+We evaluate BC, DSRL, and Dual RL on a real robot arm. The task is to pick up a red T-shaped block and place it on a bullseye target. We train a BC policy with $\pi_0$ from openpi~\cite{black2024pi0} and fine-tune DSRL and Dual RL from it, keeping the BC flow frozen as in simulation. All policies run at 10 Hz, and each method is evaluated on three trials. Fig.~\ref{fig:real} shows the setup and Table~\ref{tab:real} the results.
 
 \begin{figure}[t]
 \centering
-\IfFileExists{figures/real_world.png}{%
-  \includegraphics[width=\columnwidth]{figures/real_world.png}%
-}{%
-  \fbox{\parbox[c][0.45\columnwidth][c]{0.95\columnwidth}{\centering\small Real-world image goes here\\(\texttt{figures/real\_world.png})}}%
-}
+\includegraphics[width=\columnwidth]{figures/real_world.png}
 \caption{Real-world task: the robot picks up the red T and places it on the bullseye.}
 \label{fig:real}
 \end{figure}
@@ -857,6 +852,9 @@ S.~Fujimoto, H.~van Hoof, and D.~Meger, ``Addressing function approximation erro
 
 \bibitem{fu2020d4rl}
 J.~Fu, A.~Kumar, O.~Nachum, G.~Tucker, and S.~Levine, ``D4RL: Datasets for deep data-driven reinforcement learning,'' \emph{arXiv preprint arXiv:2004.07219}, 2020.
+
+\bibitem{black2024pi0}
+K.~Black \emph{et al.}, ``$\pi_0$: A vision-language-action flow model for general robot control,'' \emph{arXiv preprint arXiv:2410.24164}, 2024.
 
 \end{thebibliography}
 
