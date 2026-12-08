@@ -48,7 +48,7 @@
 \maketitle
 
 \begin{abstract}
-Latent noise steering (DSRL) adapts a pretrained flow-matching behavior-cloning (BC) policy with reinforcement learning by keeping the flow frozen and learning only which noise to feed it. This is stable, but steering can only choose among actions the frozen flow already produces. We ask whether we can go beyond DSRL while keeping the base policy frozen, and introduce \textbf{Dual RL}, which adds a bounded, zero-initialized correction to the flow's velocity field. The correction is trained with critic-weighted flow matching on the actions steering actually uses, so it refines what steering does instead of fighting it. We compare BC, DSRL and Dual RL on Robomimic (state and image) and D4RL on the same held-out start states. Both RL methods improve on BC wherever BC already succeeds some of the time, and neither helps where it never does. Between them, a clear pattern emerges. Reshaping the flow makes Dual RL the fastest policy in every Robomimic setting, but that speed turns into extra successes only on some tasks: image Can, where the policy's actions barely depend on its noise so steering has little leverage, and PointMaze Medium. Elsewhere its success stays close to DSRL's. We trace this to the critic, which tells good states from bad ones but cannot reliably rank nearby actions within a state, the very signal a correction needs to turn speed into success.
+Latent noise steering (DSRL) adapts a pretrained flow-matching behavior-cloning (BC) policy with reinforcement learning by keeping the flow frozen and learning only which noise to feed it. This is stable, but steering can only choose among actions the frozen flow already produces. We ask whether we can go beyond DSRL while keeping the base policy frozen, and introduce \textbf{Dual RL}, which adds a bounded, zero-initialized correction to the flow's velocity field. The correction is trained with critic-weighted flow matching on the actions steering actually uses, so it refines what steering does instead of fighting it. We compare BC, DSRL and Dual RL on Robomimic (state and image) and D4RL on the same held-out start states. Both RL methods improve on BC wherever BC already succeeds some of the time, and neither helps where it never does. Between them, a clear pattern emerges. Reshaping the flow makes Dual RL the fastest policy in every Robomimic setting, but that speed turns into extra successes only on some tasks: image Can, where the policy's actions barely depend on its noise so steering has little leverage, and PointMaze Medium. Elsewhere its success stays close to DSRL's. We trace this to the critic, which tells good states from bad ones but cannot reliably rank nearby actions within a state, the very signal a correction needs to turn speed into success. Code is available at \url{https://github.com/wang4433/cs593-flowq}.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -67,13 +67,13 @@ DSRL~\cite{wagenmaker2025dsrl} avoids both difficulties. It keeps the BC flow $\
 
 These limits motivate our central question: \emph{can we go beyond DSRL while keeping the pretrained BC flow frozen and without backpropagating through the ODE?} We approach this question through a sequence of hypotheses rather than a single method. Each method keeps the BC flow frozen, is evaluated on the same held-out start states of Robomimic~\cite{mandlekar2021matters} (state and image) and D4RL~\cite{fu2020d4rl}, and is motivated by the shortcomings of the preceding one.
 
-Our first hypothesis is that, since steering is confined to the actions of the frozen flow, a learned correction to the flow's velocity field should extend that set. We add a bounded, zero-initialized residual velocity to the frozen flow and fit it by critic-weighted flow matching on candidate actions decoded from random noise (Earlier Dual). The reshaped policy completes tasks faster than DSRL, but the correction is trained on noise that steering does not use while still altering what the steered noise decodes to. The two learners therefore partially counteract each other, and on state Lift and PointMaze Medium the success rate falls below that of DSRL. This stage also revealed that the candidate weights collapse onto a single noisy critic estimate unless they are capped per state, and that our initial reward valued a success too little relative to speed, which led us to adopt a success-only reward.
+Our first hypothesis (H1) is that, since steering is confined to the actions of the frozen flow, a learned correction to the flow's velocity field should extend that set. We add a bounded, zero-initialized residual velocity to the frozen flow and fit it by critic-weighted flow matching on candidate actions decoded from random noise (Earlier Dual). The reshaped policy completes tasks faster than DSRL, but the correction is trained on noise that steering does not use while still altering what the steered noise decodes to. The two learners therefore partially counteract each other, and on state Lift and PointMaze Medium the success rate falls below that of DSRL. This stage also revealed that the candidate weights collapse onto a single noisy critic estimate unless they are capped per state, and that our initial reward valued a success too little relative to speed, which led us to adopt a success-only reward.
 
-Our second hypothesis is that the correction should not interfere with steering at all. The Gated variant keeps DSRL unchanged and adds a small action-space correction that is executed only when both heads of the twin action critic agree that it improves on DSRL's action. This variant is never significantly worse than DSRL, but its gate rarely opens, so it behaves essentially like DSRL. The rarity of these openings points to a more fundamental issue: the critic distinguishes poorly between nearby actions in the same state.
+Our second hypothesis (H2) is that the correction should not interfere with steering at all. The Gated variant keeps DSRL unchanged and adds a small action-space correction that is executed only when both heads of the twin action critic agree that it improves on DSRL's action. This variant is never significantly worse than DSRL, but its gate rarely opens, so it behaves essentially like DSRL. The rarity of these openings points to a more fundamental issue: the critic distinguishes poorly between nearby actions in the same state.
 
-Our third hypothesis is that the correction should instead be aligned with steering. In Dual RL, the correction is trained on the actions steering actually produces, with candidates drawn from the steering policy's own noise and candidate weights capped per state. Dual RL completes tasks fastest in every Robomimic setting, improves substantially over Earlier Dual on state Lift and PointMaze Medium, and achieves significantly higher success than DSRL on image Can and PointMaze Medium. On the remaining tasks its success rate is comparable to that of DSRL, and neither method improves on BC on image Square, where BC fails at a precision bottleneck.
+Our third hypothesis (H3) is that, rather than isolating the correction, steering and the correction should be trained together with a single objective. We optimized one objective over the entire generation process, either by backpropagating through the ODE or by training a stochastic version of the flow with likelihood ratios. Both variants are competitive on some tasks. Backpropagation, however, exploited critic errors and collapsed on Adroit Pen, and under a single KL penalty the optimizer allocated nearly all of its budget to the inexpensive noise stage, leaving the correction largely unused.
 
-Our fourth hypothesis is that the remaining gap stems from training steering and the correction with different objectives. We therefore optimized a single objective over the entire generation process, either by backpropagating through the ODE or by training a stochastic version of the flow with likelihood ratios. Both variants are competitive on some tasks. Backpropagation, however, exploited critic errors and collapsed on Adroit Pen, and under a single KL penalty the optimizer allocated nearly all of its budget to the inexpensive noise stage, leaving the correction largely unused.
+Our fourth hypothesis (H4) is that the two components should keep their own objectives but be aligned with each other. In Dual RL, the correction is trained on the actions steering actually produces, with candidates drawn from the steering policy's own noise and candidate weights capped per state, and both components rely on one shared action critic. Dual RL completes tasks fastest in every Robomimic setting, improves substantially over Earlier Dual on state Lift and PointMaze Medium, and achieves significantly higher success than DSRL on image Can and PointMaze Medium. On the remaining tasks its success rate is comparable to that of DSRL, and neither method improves on BC on image Square, where BC fails at a precision bottleneck.
 
 Taken together, these methods exhibit distinct trade-offs. Steering is stable but restricted to the actions BC already produces. Reshaping the flow improves execution speed, but converting speed into success requires a critic that ranks nearby actions within a state, which our critics do poorly. Gating is safe but rarely acts, and a single objective removes the mismatch between the two components at the cost of either critic exploitation or an idle correction. We examine these trade-offs in detail in the remainder of the paper. Section~\ref{sec:related} reviews related work, Section~\ref{sec:prelim} formalizes the problem and DSRL, and Section~\ref{sec:method} presents Dual RL and its variants. Sections~\ref{sec:setup} and~\ref{sec:results} describe the experimental setup and results, and Section~\ref{sec:discussion} discusses the unified objectives and the factors that limit further gains.
 
@@ -191,10 +191,11 @@ The Gaussian noise policy approximates this target within its family. Steering c
 \textbf{Steering requires a noise-sensitive flow.} Steering affects the executed action only through the flow. Shifting the noise mean by $\mu$ costs $\beta\|\mu\|^2/2$ in the KL term of~\eqref{eq:dsrl_actor}, regardless of the flow. The benefit of the shift, however, comes from the change in $\QW(s, z) = \QA(s, \fbc(s, z))$, and this change is small when the decoded action barely moves with the noise. The optimal shift is therefore at most proportional to the flow's sensitivity to its noise divided by $\beta$. The resulting change in the executed action is at most proportional to the square of that sensitivity, because the already small shift passes through a flow that barely responds to it. For the image policies analyzed in Section~\ref{sec:diagnostics}, whose actions barely depend on their noise, steering therefore leaves the action essentially unchanged unless $\beta$ is reduced. This motivates a correction that changes actions directly rather than through $z$, which is the starting point of Section~\ref{sec:method}.
 
 % ============================================================================
-\section{Going Beyond DSRL: Dual RL}
+\section{Methodology: Going Beyond DSRL}
 \label{sec:method}
 
-To overcome DSRL's fixed-decoder and noise-sensitivity limitations without unfreezing $\vbc$ or backpropagating through the ODE, \textbf{Dual RL} jointly learns latent-noise steering and a bounded residual flow correction coupled through one shared action critic (Fig.~\ref{fig:arch}). $\QA$ is the only critic trained on reward. The noise critic $\QW$ is not a separate critic: it is distilled from $\QA$ and only expresses $\QA$'s values over noise for the steering policy. The residual scores its candidates with $\QA$ directly, so steering and correction rely on the same value estimate.
+We build our method through the four hypotheses of Section~\ref{sec:intro}, each motivated by the shortcoming of the previous one. H1: a learned correction to the velocity field extends the actions steering can reach (Earlier Dual). H2: the correction should not interfere with steering (Gated). H3: steering and the correction should be trained together with a single objective. H4: the two should keep their own objectives but be aligned with each other, which gives our final method, Dual RL. Section~\ref{sec:res_flow} introduces the bounded residual that the correction-based methods share, Section~\ref{sec:variants} the variants testing H1--H3, and Sections~\ref{sec:dual} and~\ref{sec:klcap} the remaining components of Dual RL.
+
 
 \begin{figure*}[t]
 \centering
@@ -204,6 +205,7 @@ To overcome DSRL's fixed-decoder and noise-sensitivity limitations without unfre
 \end{figure*}
 
 \subsection{Bounded Residual Velocity Field}
+\label{sec:res_flow}
 We augment the frozen velocity field with a residual MLP $g_\theta(t, x, s) \in \R^d$ with parameters $\theta$, which takes the same inputs as $\vbc$. Its output is squashed by $\tanh$ and scaled by a bound $r$, so the correction changes each velocity coordinate by at most $r$:
 \begin{equation}
   \vtheta(t, x, s) = \vbc(t, x, s) + r\,\tanh\!\big(g_\theta(t, x, s)\big).
@@ -211,7 +213,21 @@ We augment the frozen velocity field with a residual MLP $g_\theta(t, x, s) \in 
 \end{equation}
 Integrating~\eqref{eq:flow_ode} with $v = \vtheta$ defines the \emph{corrected} decoder $\ftheta(s, z) = \mathrm{ODE}_{\vtheta}(s, z)$, and the executed policy $\pi_\theta$ is the distribution of $\ftheta(s, z)$ under $z \sim \piw(\cdot \mid s)$. The output layer of $g_\theta$ is zero-initialized, so $\vtheta \equiv \vbc$ and $\ftheta \equiv \fbc$ at initialization. All rollouts, TD targets~\eqref{eq:td_target}, and noise-critic distillations~\eqref{eq:qw_distill} use $f = \ftheta$, so that steering and reshaping improve the same executed policy.
 
-\subsection{Actor-Aware Critic-Weighted Flow Matching}
+\subsection{Toward Dual RL: Variants Testing H1--H3}
+\label{sec:variants}
+Each variant keeps the BC flow frozen and is evaluated exactly like Dual RL. We describe what each one changes and what it revealed that motivated the next step; the measured results are in Section~\ref{sec:ablations}.
+
+\textbf{Earlier Dual (H1): correct the flow.} Combines DSRL steering with the residual of Section~\ref{sec:res_flow}, fit by the same critic-weighted flow matching as Dual RL (Section~\ref{sec:dual}) but with candidate noises drawn from the prior, $z_j \sim \N(0, I)$, instead of from $\piw$. The correction therefore learns to improve the actions that random noise decodes to, while steering executes its own learned noise. It is tuned for noise that is rarely executed, yet it still changes what the steered noise decodes to, so the two learners partly undo each other: the reshaped policy is faster than DSRL, but its success falls below DSRL's on some tasks. This stage also produced two components we kept: the per-state KL cap (Section~\ref{sec:klcap}), because the candidate weights otherwise collapsed onto a single noisy critic estimate, and the success-only reward (Section~\ref{sec:reward}), because our initial reward let a policy trade success for speed.
+
+\textbf{Gated (H2, D4RL): do not interfere with steering.} Keeps DSRL strictly untouched and adds an action-space residual MLP $h_\psi(s, a)$ with parameters $\psi$. The corrected chunk $a' = \operatorname{clip}(a + 0.2\tanh(h_\psi(s, a)), -1, 1)$ replaces DSRL's chunk $a$ only where both heads of the twin action critic strictly agree that it is better: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$. Whenever the gate stays closed, Gated executes exactly DSRL's action, so it cannot fall below DSRL there. In practice the gate rarely opens, because the two critic heads disagree by more than the value difference between nearby actions. This exposed the limitation that recurs throughout our results, a critic that ranks nearby actions within a state poorly, and suggested coupling the two components instead of isolating them (H3).
+
+\textbf{Unified objective (H3): one objective for both.} Earlier Dual trains its two components with different objectives: steering ascends $\QW$ under a KL penalty, and the correction fits weighted flow matching. H3 instead maximizes the critic's value of the final action minus a single KL penalty over the whole generation chain, either by backpropagating through the ODE or by training a stochastic version of the flow with likelihood ratios. Both versions are competitive on some tasks, but each fails in its own way. Backpropagation follows the critic's gradient directly and exploits its errors, which made it collapse on Adroit Pen. Under one shared KL penalty, the optimizer spends nearly all of the budget on the inexpensive noise stage and leaves the correction largely unused (Section~\ref{sec:discussion}). Both failures come from forcing the two components into one objective, so H4 keeps their objectives separate and aligns them instead.
+
+\subsection{Dual RL (H4): Actor-Aware Critic-Weighted Flow Matching}
+\label{sec:dual}
+\textbf{Dual RL} keeps $\vbc$ frozen and never backpropagates through the ODE. Following H4, it keeps separate objectives for latent-noise steering and a bounded residual flow correction, and aligns the two: they share one action critic, and the correction is trained on the actions steering produces (Fig.~\ref{fig:arch}). $\QA$ is the only critic trained on reward. The noise critic $\QW$ is not a separate critic: it is distilled from $\QA$ and only expresses $\QA$'s values over noise for the steering policy. The residual scores its candidates with $\QA$ directly, so steering and correction rely on the same value estimate.
+
+
 Every $K$ critic updates, we sample $S$ states from the replay buffer, and for each sampled state $s$ we draw $M$ candidate noises from the \emph{current steering policy} and decode them through the \emph{frozen BC flow} (the values of $K$, $S$, $M$, and the other hyperparameters are in Appendix~\ref{app:hyper}):
 \begin{equation}
   z_j \sim \piw(\cdot \mid s), \qquad a_j = \fbc(s, z_j), \qquad j = 1, \dots, M.
@@ -249,14 +265,7 @@ Following KL-bounded E-steps in REPS and MPO~\cite{peters2010reps,abdolmaleki201
 \end{equation}
 We ramp $c$ linearly from $0$ to its final value early in training, so the weights sharpen gradually. Note that~\eqref{eq:kl_cap} caps candidate-weight concentration rather than the continuous flow's policy KL directly; together with the bounded residual and frozen-BC anchoring, it yields smooth reshaping (Algorithm~\ref{alg:dual}).
 
-\subsection{Alternative Beyond-DSRL Variants Evaluated}
-\label{sec:variants}
-To isolate what genuinely improves upon DSRL, we also evaluate three diagnostic variants:
-\begin{itemize}
-  \item \textbf{Dual (correction only):} Dual's reshaped flow $\ftheta$ executed with unsteered prior noise $z \sim \N(0, I)$, separating flow reshaping from latent steering.
-  \item \textbf{Earlier Dual:} Identical to Dual RL except candidate noises come from the prior $z_j \sim \N(0, I)$ instead of $\piw$, directly ablating actor-aware alignment.
-  \item \textbf{Gated (D4RL):} Keeps DSRL strictly untouched and adds an action-space residual MLP $h_\psi(s, a)$ with parameters $\psi$. The corrected chunk $a' = \operatorname{clip}(a + 0.2\tanh(h_\psi(s, a)), -1, 1)$ replaces DSRL's chunk $a$ only where both heads of the twin action critic strictly agree that it is better: $\min_i Q_{A,i}(s, a') > \max_i Q_{A,i}(s, a)$.
-\end{itemize}
+\textbf{Ablation.} We also evaluate Dual (correction only): Dual RL's reshaped flow $\ftheta$ executed with unsteered prior noise $z \sim \N(0, I)$, which separates flow reshaping from latent steering.
 
 \begin{algorithm}[t]
 \caption{Dual RL on a Frozen Flow-Matching Policy}
@@ -475,7 +484,7 @@ Our experiments answer \emph{``Can we go beyond DSRL?''} with a qualified \textb
 
 \textbf{1. BC support boundaries.} Frozen-flow adaptation amplifies existing competence; it does not solve hard exploration from scratch. When BC exhibits contact-rich precision jams (image Square), neither noise steering nor bounded velocity reshaping synthesizes the missing recovery behavior.
 
-\textbf{2. Within-state critic ranking and unified one-policy trade-offs.} Every action-reshaping or residual-correction mechanism relies on $\QA(s, a)$ accurately ranking nearby candidate actions within the same state. In follow-up diagnostics on D4RL critics, we observed that while twin TD critics reliably distinguish \emph{good states from bad states}, their within-state ranking across small action perturbations remains noisy. Per-state KL capping prevents catastrophic collapse onto critic outliers, and gated corrections expose this noise directly by rarely triggering on mazes. Likewise, exploratory follow-ups using a single unified objective, either direct backpropagation through the ODE (which exploited critic errors on Adroit Pen) or stochastic Euler--Maruyama chains trained with likelihood ratios, showed that a single shared KL penalty naturally concentrates optimization effort into the low-cost initial noise stage rather than velocity corrections. Improving within-state critic calibration and action-space credit assignment therefore represents the most promising path toward larger gains beyond DSRL.
+\textbf{2. Within-state critic ranking and unified one-policy trade-offs.} Every action-reshaping or residual-correction mechanism relies on $\QA(s, a)$ accurately ranking nearby candidate actions within the same state. In follow-up diagnostics on D4RL critics, we observed that while twin TD critics reliably distinguish \emph{good states from bad states}, their within-state ranking across small action perturbations remains noisy. Per-state KL capping prevents catastrophic collapse onto critic outliers, and gated corrections expose this noise directly by rarely triggering on mazes. Likewise, our unified-objective variants (H3), either direct backpropagation through the ODE (which exploited critic errors on Adroit Pen) or stochastic Euler--Maruyama chains trained with likelihood ratios, showed that a single shared KL penalty naturally concentrates optimization effort into the low-cost initial noise stage rather than velocity corrections. Improving within-state critic calibration and action-space credit assignment therefore represents the most promising path toward larger gains beyond DSRL.
 
 % ============================================================================
 \section{Conclusion}
@@ -490,11 +499,14 @@ The authors thank the CS 59300 course staff for feedback and computing resources
 % ============================================================================
 \clearpage
 \appendices
+\section{Implementation Details}
+\label{app:impl}
+\suppressfloats[t]
 % Pack appendix floats: allow several full-width tables per page.
 \setcounter{dbltopnumber}{4}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\dblfloatpagefraction}{0.8}
-\setcounter{topnumber}{4}\setcounter{totalnumber}{6}\renewcommand{\topfraction}{0.7}\renewcommand{\textfraction}{0.05}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{4}\setcounter{totalnumber}{6}\renewcommand{\topfraction}{0.95}\renewcommand{\textfraction}{0.05}\renewcommand{\floatpagefraction}{0.8}
 
-\begin{figure}[!t]
+\begin{figure}[t]
 \centering
 \setlength{\tabcolsep}{1pt}
 \begin{tabular}{@{}ccc@{}}
@@ -507,7 +519,7 @@ The authors thank the CS 59300 course staff for feedback and computing resources
 \label{fig:d4rl_tasks}
 \end{figure}
 
-\begin{table}[!t]
+\begin{table}[t]
 \centering
 \caption{Hyperparameters Shared by DSRL and Dual RL.}
 \label{tab:hyper}
@@ -546,7 +558,7 @@ Held-out starts per seed & 200 & 200 & 50 \\
 {\scriptsize\raggedright Online steps: 40k on Square.\par}
 \end{table}
 
-\begin{table}[!t]
+\begin{table}[t]
 \centering
 \caption{Full D4RL Results (150 Episodes per Method).}
 \label{tab:full_d4rl}
@@ -574,7 +586,7 @@ Score & 36.1 & 38.8 & \textbf{43.2} & 40.5 & 40.7 & 39.7 \\
 {\scriptsize\raggedright Corr.: Dual RL correction only. Earlier: Earlier Dual. Score: D4RL normalized score. Bold: best per row.\par}
 \end{table}
 
-\begin{table}[!t]
+\begin{table}[t]
 \centering
 \caption{Image Can ($\beta=3$) Action-Sensitivity Diagnostic Across $2{,}939$ Decisions (Mean $|\Delta a|$ in Normalized $[-1,1]$ Units).}
 \label{tab:img_actions}
@@ -754,8 +766,6 @@ Adroit Pen & 26 & 4 & \textbf{$<$0.001} & $-237 \pm 444$ & 9 & 18 & 0.122 & $+22
 \label{fig:diagnostics}
 \end{figure*}
 
-\section{Implementation Details}
-\label{app:impl}
 
 \textbf{Learner inputs.} All RL networks observe the BC policy's normalized observation concatenated with the fraction of the episode remaining. On Robomimic image tasks the observation is the frozen BC policy's 137-D visual-proprioceptive embedding.
 
